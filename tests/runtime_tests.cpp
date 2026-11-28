@@ -1782,6 +1782,13 @@ void testLanguageAdditionsBatch1() {
         "abs=4\nsgn=-2\nPRINT abs+sgn\nPRINT ABS(abs-9)\n") ==
         "3\n2.5\n0\n-1\n0\n1\n2\n5\n", "ABS/SGN returned an unexpected result");
     require(runFails(interpreter, "PRINT ABS(\"a\")\n"), "ABS accepted a string");
+    for (const char* program : {"ln=3\n", "PRINT ln\n", "a=ln+1\n"}) {
+        std::string message;
+        try { runBasic(interpreter, program); } catch (const std::exception& e) { message = e.what(); }
+        require(message.find("'LN' is a built-in function") != std::string::npos,
+                "built-in name misuse did not name the function");
+    }
+
     require(runFails(interpreter, "PRINT CLAMP(1,5,0)\n"), "CLAMP accepted lo > hi");
     require(runFails(interpreter, "PRINT MIN(\"a\",1)\n"), "MIN accepted a string");
 
