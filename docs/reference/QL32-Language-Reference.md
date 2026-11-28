@@ -302,7 +302,7 @@ Task supervisor commands are available in the embedded scheduler REPL. BASIC
 
 | Command | Syntax | Description | Short example |
 | --- | --- | --- | --- |
-| `TASK` | `TASK "path.bas"[, KTaskWait]` | Starts a worker session; optional wait suspends only the caller until completion. | `TASK "worker.bas"` |
+| `TASK` | `TASK "path.bas"[, KTaskWait + KTaskSupervisor]` | Starts a worker session; optional wait suspends only the caller until completion. `KTaskSupervisor` (supervisor callers only) grants `TASKVIEW`, `TILE`, `PRIORITY id,w`, `SUSPEND id`, `RESUME id`, `SLICE n`, `WINDOWMODE ISOLATED\|SHARED`, `DEBUGBAR ON\|OFF`. | `TASK "worker.bas"` |
 | `TASKVIEW` | `TASKVIEW id, x, y, width, height[, offsetX, offsetY]` | Positions/clips a task's graphics canvas. `[DISPLAY]` | `TASKVIEW id%, 0, 0, 120, 120` |
 | `KILL` | `KILL taskId` | Stops an active task and cleans its session resources. | `KILL id%` |
 | `PAUSE` | `PAUSE milliseconds` | Suspends only the current task; `PAUSE 0` yields to the scheduler. | `PAUSE 100` |

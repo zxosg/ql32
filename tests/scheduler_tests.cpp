@@ -2223,7 +2223,27 @@ void testTickBatchHonoursBudgetIdleAndUiWait() {
     require(ql32::vm::tickBatch(few, 1000000, now) && few.slices == 4, "batch stops when nothing is runnable");
 }
 
+void testPrivilegedWorkerRunsSupervisorStatements() {
+    ql32::vm::SessionScheduler scheduler({}, 128);
+    std::ostringstream out;
+    const auto victim = scheduler.launchWorker("PRINT 1\n", out);
+    const std::string program = "slice = 3\nSLICE 24\nPRIORITY " + std::to_string(victim) +
+                                ",9\nPRINT slice\n";
+    const auto plain = scheduler.launchWorker("SLICE 24\n", out);
+    const auto granted = scheduler.launchWorker(program, out);
+    require(scheduler.setPrivileged(granted), "grant failed");
+    for (int i = 0; i < 40; ++i) (void)scheduler.tick();
+    require(scheduler.task(plain)->error.find("supervisor-only") != std::string::npos,
+            (std::string("unprivileged: ") + scheduler.task(plain)->error + "|" + out.str()).c_str());
+    require(scheduler.task(granted)->error.empty(),
+            (std::string("privileged worker failed: ") + scheduler.task(granted)->error).c_str());
+    require(scheduler.instructionBudget() == 24, "SLICE statement not applied");
+    require(scheduler.task(victim)->priority == 9, "PRIORITY statement not applied");
+    require(out.str().find("3") != std::string::npos, "soft name still a variable");
+}
+
 int main() {
+    testPrivilegedWorkerRunsSupervisorStatements();
     testTickBatchHonoursBudgetIdleAndUiWait();
     testAdmissionRefusesWorkersAndModeGrowthWhenMemoryIsLow();
     testAdmissionDisabledByDefault();

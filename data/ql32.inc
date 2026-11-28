@@ -82,6 +82,7 @@ CONST KFreeContiguous = 1
 CONST KFreeFragments = 2
 ' TASK and GETTASK selectors, plus TASKRESULT selectors
 CONST KTaskWait = 1
+CONST KTaskSupervisor = 2
 CONST KTaskResultStatus = 1
 CONST KTaskResultChannels = 2
 CONST KTaskResultErrorCode = 3

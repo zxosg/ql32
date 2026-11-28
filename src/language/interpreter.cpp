@@ -426,6 +426,23 @@ bool builtinKeyConstant(std::string_view name, double& value) {
     return false;
 }
 
+// Supervisor commands that stay ordinary identifiers elsewhere (a variable or a user
+// definition of the same name wins). Returns the argument count or -1.
+int softCommandArguments(const std::string& name) {
+    const std::string upper = uppercaseAscii(name);
+    if (upper == "SUSPEND" || upper == "RESUME" || upper == "SLICE" || upper == "WINDOWMODE" ||
+        upper == "DEBUGBAR")
+        return 1;
+    return upper == "PRIORITY" ? 2 : -1;
+}
+
+bool wordArgumentOf(const std::string& command, const std::string& word) {
+    const std::string c = uppercaseAscii(command);
+    const std::string w = uppercaseAscii(word);
+    return (c == "WINDOWMODE" && (w == "ISOLATED" || w == "SHARED")) ||
+           (c == "DEBUGBAR" && (w == "ON" || w == "OFF"));
+}
+
 bool isBuiltinName(const std::string& name) {
     return isBuiltinCommandName(name) || isBuiltinFunctionName(name);
 }
@@ -1488,6 +1505,14 @@ private:
                         error(instruction, "incorrect array rank");
                     instruction.op = Op::ArrayGet;
                     instruction.rank = array->second;
+                    continue;
+                }
+                const int soft = instruction.expectsValue ? -1 : softCommandArguments(instruction.name);
+                if (soft >= 0) {
+                    if (instruction.argCount() != static_cast<std::size_t>(soft))
+                        error(instruction, "incorrect argument count");
+                    instruction.name = uppercaseAscii(instruction.name);
+                    instruction.builtin = true;
                     continue;
                 }
                 if (tolerateUnresolvedCalls) continue;
@@ -2873,6 +2898,17 @@ private:
                 if (isBuiltinFunctionName(name.text))
                     error(name, "function call must be used as a value");
                 error(peek(), "procedure calls use command syntax without parentheses");
+            }
+            if (softCommandArguments(name.text) >= 0) {
+                std::size_t arguments = 1;
+                if (check(Kind::Identifier) && wordArgumentOf(name.text, peek().text)) {
+                    const Token word = advance();
+                    emit(Op::Push, word, uppercaseAscii(word.text));
+                } else {
+                    arguments = commandArguments();
+                }
+                emitCall(name, arguments, false);
+                return;
             }
             std::vector<ArrayArgumentCandidate> arrayCandidates;
             const std::size_t arguments = commandArguments(&arrayCandidates);
