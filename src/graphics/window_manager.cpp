@@ -640,7 +640,10 @@ void IndexedCanvas::copyRow(std::size_t from, std::size_t to, std::size_t count,
         depth_ == PixelDepth::Four ? 2 : 8;
     const bool aligned = (from % perByte) == (to % perByte);
     const bool disjoint = !sameRow || from + count <= to || to + count <= from;
-    if (aligned && disjoint) {
+    // A plain copy that moves toward lower indexes is safe to run forward even when the ranges overlap
+    // (horizontal scrolling), so the byte-wise memmove below handles it.
+    const bool forwardCopy = op == CopyOp::Copy && to <= from;
+    if (aligned && (disjoint || forwardCopy)) {
         auto source = from;
         auto destination = to;
         auto remaining = count;
@@ -652,7 +655,7 @@ void IndexedCanvas::copyRow(std::size_t from, std::size_t to, std::size_t count,
         if (bytes != 0) {
             auto* d = pixels + destination / perByte;
             const auto* s = pixels + source / perByte;
-            if (op == CopyOp::Copy) std::memcpy(d, s, bytes);
+            if (op == CopyOp::Copy) std::memmove(d, s, bytes);
             else if (op == CopyOp::Or) for (std::size_t i = 0; i < bytes; ++i) d[i] |= s[i];
             else if (op == CopyOp::Xor) for (std::size_t i = 0; i < bytes; ++i) d[i] ^= s[i];
             else for (std::size_t i = 0; i < bytes; ++i)
