@@ -193,3 +193,20 @@ After raw index-copy BLIT with the 4 KB row cache (`IMAGEPALETTE` applied once):
 | 24x24 | 16 | 93.3 | 78.3 | 44.5 | 2.1 ms |
 
 Raw BLIT is about 2.9x cheaper than the old streamed nearest-colour BLIT and about 1.2-1.6x cheaper than filled circles including the erase rect. Absolute times differ from the #115 run (circle 38 ms then, 46 ms now) because of the debug bar and board state; compare columns within one run. Tenstar not re-benchmarked; golden 16/16 passes on both boards. The Grand Tour balls scene was left on circles (gain too small to justify risk).
+
+## Circle vs raw BLIT, both boards (ms/frame, 20 frames, main after #119)
+
+The Tenstar layout was scaled to its 240x135 screen (balls were clipped in the #115 run). "BLIT+rect" erases with a rect then blits; "rect only" is the floor. BLIT cost = (BLIT+rect - rect only) / balls.
+
+| Board | Size | Balls | Circle | BLIT+rect | Rect only | BLIT / ball | Old BLIT+rect (#115) |
+|-------|------|-------|--------|-----------|-----------|-------------|----------------------|
+| CYD | 13x13 | 8 | 46.1 | 37.6 | 22.9 | 1.8 ms | 59.8 |
+| CYD | 13x13 | 16 | 91.4 | 74.6 | 44.9 | 1.9 ms | 120.3 |
+| CYD | 24x24 | 8 | 47.6 | 39.8 | 22.9 | 2.1 ms | - |
+| CYD | 24x24 | 16 | 93.3 | 78.3 | 44.5 | 2.1 ms | - |
+| Tenstar | 13x13 | 8 | 23.4 | 19.2 | 11.6 | 0.95 ms | not captured (clipped) |
+| Tenstar | 13x13 | 16 | 46.8 | 38.0 | 22.8 | 0.95 ms | not captured |
+| Tenstar | 24x24 | 8 | 24.5 | 21.7 | 11.6 | 1.3 ms | not captured |
+| Tenstar | 24x24 | 16 | 48.7 | 41.7 | 22.8 | 1.2 ms | not captured |
+
+Circle on the Tenstar matches #115 (22-23 / 44-46 ms). Raw BLIT is 10-20% faster than a filled circle on both boards once the erase rect is included (the rect dominates: roughly 55-60% of the BLIT+rect time). The CYD circle column is slower than in #115 (46 vs 38 ms at 13x13 x 8) (cause not investigated; board state and firmware differ between runs), so compare columns within a run. BLIT is worth using for multi-colour sprites and for key-skip, not as a large speed-up over small filled circles.
