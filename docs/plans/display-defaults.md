@@ -53,8 +53,8 @@ DEFAULTS SAVE                 ' write current settings to the defaults file
 DEFAULTS LOAD [path$]         ' (re)read the user file (default location below)
 ```
 
-Rationale for the name: `DEFAULTS` is short, QL-flavoured, and already
-appears in the cheap-improvements idea list. `DISPLAY RESET` was considered;
+Rationale for the name: `DEFAULTS` is short, QL-flavoured, and not an
+existing keyword (no clash). `DISPLAY RESET` was considered;
 it reads well but `DISPLAY` is not an existing keyword family, so a new
 statement word costs the same and is less discoverable than the plain verb.
 `WTV` / `WMON` are provided only as optional thin aliases of
