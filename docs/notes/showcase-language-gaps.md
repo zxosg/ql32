@@ -23,3 +23,14 @@ Running log. Each entry: gap, workaround, cost, suggested change, priority (H/M/
 | 17 | Killing task canvases leaves the heap fragmented: after scenes 1-3 free is 136K again but the largest block is 28-30K, so a later 28.8K canvas fails ("have 75464 free, 28660 largest") | Run scenes from a clean reset in tests; heap order (large canvases first) in the tour | A real risk for the sequential tour on the CYD | Compacting allocator or fixed canvas pool; tracked for Phase 6 | H |
 | 18 | After `STOP` in a foreground program, task windows are effectively frozen (only a few frames ran), so screenshot mode must `PAUSE` before `STOP` | `holdScene` now waits 6 s then stops | Test hook complexity | Document `STOP` semantics for running tasks | L  **Documented**: spec STOP section. |
 | 19 | GCOPY-based scrolling costs about 120 ms per 3-layer frame on the CYD (320x180) | Single-pixel-step scrolling, 4/2/1 px per layer | About 8 fps parallax on the CYD | Accelerate `GCOPY` (DMA / fewer present passes) | M |
+| 20 | `DIM a(2), b(2)` (several arrays in one `DIM`) is a syntax error ("expected end of statement") | One `DIM` per array | One failed upload per tile to diagnose | Accept comma lists in `DIM` | M |
+| 21 | Investigation of entry 16: not a `TEXT` clipping bug. A task's canvas is a separate window composited over the director's, and director drawing issued after `TASK`/`TASKVIEW` is hidden or cut at the task window edge (CYD: right half hidden after `TASK`, text issued after `TASKVIEW` invisible) | Captions are drawn by a task tile (scene 5 info tile), not by the director | A tile of RAM (about 17K on the CYD) per caption | Document window layering; let the supervisor draw above task windows or provide a caption/overlay command | M |
+| 22 | `ALERT`/`CONFIRM` block the calling session only (as designed), so autorun cannot dismiss them; the director skips them when `autoSecs > 0` and uses `IPRINT`/`BUSY` toasts | Interactive-only dialogs | Scene 6 differs between autorun and interactive | Provide a test-only auto-answer hook | L |
+| 23 | No way for a task to read another task's state or for the director to change a task's pace (`PRIORITY`/`SLICE` are shell-only), so "different paces" are fixed `PAUSE` values per task file | Four task files with PAUSE 0/1/4/25 | Four near-duplicate files | Allow `PRIORITY`/`SLICE` from supervisor programs | M |
+
+## 24. File commands are shell-only
+
+- Gap: `COPY`, `MOVE`, `DELETE`, `RMDIR`, `MKDIR`, `CAT`, `DIR` are rejected in programs ("expected end of statement"); only `OPEN`/`WRITE`/`READ$`/`EOF`/`CLOSE` work.
+- Workaround: scene 7 (`gt-s07-files.bas`) does program file I/O and lists the shell commands as text. It cannot delete its `FFS:/gtdemo.txt`.
+- Suggested change: allow file commands in programs (or a `SHELL "cmd"` statement), with FORCE required since programs never prompt.
+- Priority: high.

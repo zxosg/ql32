@@ -14,6 +14,7 @@ not `startup.bas`.
 | `gt-s02-fonts.bas` | Scene 2: four fonts and a `GCOPY` scroller. |
 | `gt-s03-double.bas`, `gt-s03-single.bas`, `gt-mathbody.bas`, `gt-optsingle.bas` | Scene 3: the same maths under binary64 and `OPTION KOptMathSingle`, side by side. |
 | `gt-s06-parallax.bas` | Scene 4: three-layer procedural parallax with `GCOPY`. |
+| `gt-s04-mandel.bas`, `gt-s04-balls.bas`, `gt-s04-sine.bas`, `gt-s04-info.bas` | Scenes 5 and 6: four tile tasks at four paces (zooming Mandelbrot, bouncing balls, sine ribbons, live memory read-out). Scene 6 adds `IPRINT`/`BUSY` toasts and, interactively, `ALERT` and `CONFIRM` that block only the director while the tiles keep running. Autorun (`autoSecs > 0`) skips the blocking dialogs. |
 
 ## Run
 
