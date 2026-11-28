@@ -1228,6 +1228,32 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 arguments.erase(arguments.begin());
             }
             if (instruction.builtin) {
+                if (instruction.name == "DIR" || instruction.name == "CAT" ||
+                    instruction.name == "COPY" || instruction.name == "MOVE" ||
+                    instruction.name == "DELETE" || instruction.name == "RMDIR" ||
+                    instruction.name == "MKDIR") {
+                    std::vector<std::string> paths;
+                    for (std::size_t i = 0; i < arguments.size(); ++i) {
+                        const auto* text = std::get_if<std::string>(&arguments[i]);
+                        if (text) paths.push_back(*text);
+                        else if (i + 1 != arguments.size() ||
+                                 instruction.name == "DIR" || instruction.name == "CAT")
+                            runtimeError(instruction, (instruction.name + " expects a string path").c_str());
+                    }
+                    if (instruction.name == "DIR" || instruction.name == "CAT") {
+                        writePrintText(directoryListing(paths[0], instruction.name == "CAT"),
+                                       instruction);
+                    } else {
+                        const auto* force = std::get_if<double>(&arguments.back());
+                        if (!programFileCommand(instruction.name, paths, force && *force != 0)) {
+                            stack.reserve(stack.size() + arguments.size());
+                            for (auto& argument : arguments) stack.push_back(std::move(argument));
+                            --pc; return ExecutionStatus::Yielded;
+                        }
+                    }
+                    setErrorContext(runtime::ErrorCode::None);
+                    break;
+                }
                 if (instruction.name == "TILE") {
                     if (!taskControl_)
                         throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,

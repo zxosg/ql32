@@ -436,6 +436,13 @@ int softCommandArguments(const std::string& name) {
     return upper == "PRIORITY" ? 2 : -1;
 }
 
+// File commands usable as program statements (same names as the shell commands).
+bool isFileVerb(const std::string& name) {
+    const std::string u = uppercaseAscii(name);
+    return u == "COPY" || u == "MOVE" || u == "DELETE" || u == "RMDIR" || u == "MKDIR" ||
+           u == "DIR" || u == "CAT";
+}
+
 bool wordArgumentOf(const std::string& command, const std::string& word) {
     const std::string c = uppercaseAscii(command);
     const std::string w = uppercaseAscii(word);
@@ -1521,6 +1528,11 @@ private:
                     instruction.rank = array->second;
                     continue;
                 }
+                if (!instruction.expectsValue && isFileVerb(instruction.name)) {
+                    instruction.name = uppercaseAscii(instruction.name);
+                    instruction.builtin = true;
+                    continue;
+                }
                 const int soft = instruction.expectsValue ? -1 : softCommandArguments(instruction.name);
                 if (soft >= 0) {
                     if (instruction.argCount() != static_cast<std::size_t>(soft))
@@ -1822,6 +1834,10 @@ private:
             instruction.mutableExtra().ownerDefinition = currentDefinitionName_;
         }
         code_.push_back(std::move(instruction));
+    }
+    bool userDefinesProcedure(const std::string& name) const {
+        return definitions_.find(name) != definitions_.end() ||
+               definitions_.find(uppercaseAscii(name)) != definitions_.end();
     }
     void rejectKeyConstantName(const Token& name) {
         double ignored = 0.0;
@@ -2913,6 +2929,33 @@ private:
                     error(name, "function call must be used as a value");
                 error(peek(), "procedure calls use command syntax without parentheses");
             }
+            if (isFileVerb(name.text) && !userDefinesProcedure(name.text)) {
+                const std::string verb = uppercaseAscii(name.text);
+                const bool listing = verb == "DIR" || verb == "CAT";
+                const bool transfer = verb == "COPY" || verb == "MOVE";
+                std::size_t arguments = 1;
+                if (listing && commandArgumentTerminator()) emit(Op::Push, name, std::string{});
+                else expression();
+                if (transfer) {
+                    if (!match(Kind::To)) error(peek(), "expected TO after the source path");
+                    expression();
+                    arguments = 2;
+                }
+                if (!listing) {
+                    const bool force = check(Kind::Identifier) &&
+                                       uppercaseAscii(peek().text) == "FORCE";
+                    if (force) advance();
+                    emit(Op::Push, name, force ? 1.0 : 0.0);
+                    ++arguments;
+                }
+                if (!commandArgumentTerminator())
+                    error(peek(), "expected end of statement after file command arguments");
+                Instruction call{Op::Call, 0.0, verb, name.line, name.column()};
+                call.setArgCount(arguments);
+                call.builtin = true;
+                code_.push_back(std::move(call));
+                return;
+            }
             if (softCommandArguments(name.text) >= 0) {
                 std::size_t arguments = 1;
                 if (check(Kind::Identifier) && wordArgumentOf(name.text, peek().text)) {
@@ -3564,6 +3607,140 @@ ExecutionStatus Interpreter::resumeInteractivePager(std::ostream& output) {
     clearPager();
     return pendingInteractiveTail_.empty() ? ExecutionStatus::Completed :
                                              ExecutionStatus::InteractivePending;
+}
+
+std::string Interpreter::normalizeStoragePath(const std::string& inputPath) const {
+    std::string path = inputPath;
+    std::string drive;
+    const auto colon = path.find(':');
+    if (colon != std::string::npos) {
+        drive = path.substr(0, colon + 1);
+        path.erase(0, colon + 1);
+        while (!path.empty() && path.front() == '/') path.erase(path.begin());
+    } else if (!path.empty() && path.front() != '/' && !current_directory_.empty()) {
+        path = current_directory_ + "/" + path;
+    }
+    std::vector<std::string> parts;
+    std::size_t start = 0;
+    while (start <= path.size()) {
+        const auto end = path.find('/', start);
+        const auto component = path.substr(start, end == std::string::npos ? end : end - start);
+        if (component.empty() || component == ".") {}
+        else if (component == "..") {
+            if (!parts.empty()) parts.pop_back();
+            else if (drive.empty())
+                throw runtime::ServiceError(runtime::ServiceErrorCode::InvalidPath,
+                                            "storage path cannot escape the configured root");
+        }
+        else parts.push_back(component);
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    std::string result = drive;
+    if (!drive.empty()) result += "/";
+    for (const auto& part : parts) {
+        if (!result.empty() && result.back() != '/') result += "/";
+        result += part;
+    }
+    return result;
+}
+
+std::string Interpreter::directoryListing(const std::string& rawPath, bool catalog) {
+    if (!storage_) throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                "storage service unavailable");
+    std::string path;
+    std::string pattern;
+    if (!rawPath.empty()) {
+        std::string raw = rawPath;
+        const auto separator = raw.find_last_of("/:");
+        const std::string leaf = separator == std::string::npos ? raw :
+            raw.substr(separator + 1);
+        if (hasWildcard(leaf)) {
+            pattern = leaf;
+            raw.erase(separator == std::string::npos ? 0 : separator + 1);
+            if (raw.empty()) raw = ".";
+        }
+        path = normalizeStoragePath(raw);
+    } else {
+        path = current_directory_;
+    }
+    // Stream the directory through the bounded cursor; a std::vector of
+    // every entry needs one large contiguous block on a fragmented heap.
+    std::deque<runtime::FileEntry> entries;
+    const auto accept = [&](const std::string& name, bool isDirectory,
+                            std::uintmax_t size) {
+        if (pattern.empty() || wildcardMatch(pattern, name))
+            entries.push_back(runtime::FileEntry{name, size, isDirectory});
+    };
+    std::unique_ptr<runtime::DirectoryCursor> cursor;
+    try {
+        cursor = storage_->openDirectory(path);
+    } catch (const runtime::Error& error) {
+        if (error.code() != runtime::ErrorCode::UnsupportedOperation) throw;
+    }
+    if (cursor) {
+        runtime::DirectoryEntry item;
+        for (;;) {
+            const auto result = cursor->next(item);
+            if (result == runtime::DirectoryCursorResult::End) break;
+            if (result == runtime::DirectoryCursorResult::Pending) continue;
+            accept(item.name, item.metadata.directory,
+                   static_cast<std::uintmax_t>(item.metadata.size));
+        }
+    } else {
+        for (const auto& item : storage_->list(path))
+            accept(item.name, item.isDirectory, item.size);
+    }
+    std::string listing;
+    if (catalog) {
+        listing = catListing(std::move(entries), storage_->space(path));
+    } else {
+        std::size_t bytes = 0;
+        for (const auto& entry : entries) bytes += entry.name.size() + 2;
+        listing.reserve(bytes);
+        for (const auto& entry : entries)
+            listing += entry.name + (entry.isDirectory ? "/" : "") + "\n";
+    }
+    return listing;
+}
+
+bool Interpreter::programFileCommand(const std::string& verb,
+                                     const std::vector<std::string>& paths, bool force) {
+    if (!storage_) throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                "storage service unavailable");
+    if (!pendingFileJob_) {
+        runtime::fileops::Plan plan;
+        if (verb == "MKDIR") {
+            runtime::fileops::makeDirectory(*storage_, normalizeStoragePath(paths[0]));
+            return true;
+        }
+        if (verb == "DELETE") {
+            plan = runtime::fileops::planDelete(*storage_, normalizeStoragePath(paths[0]), force);
+        } else if (verb == "RMDIR") {
+            plan = runtime::fileops::planRemoveDirectory(
+                *storage_, normalizeStoragePath(paths[0]), current_directory_, force);
+        } else {
+            const std::string& destination = paths[1];
+            const bool directoryHint = !destination.empty() &&
+                (destination.back() == '/' || destination.back() == ':');
+            plan = runtime::fileops::planTransfer(*storage_, normalizeStoragePath(paths[0]),
+                normalizeStoragePath(destination), directoryHint, force, verb == "MOVE");
+        }
+        // Programs never prompt: what the shell would ask about needs FORCE.
+        if (plan.needsConfirmation && !force)
+            throw runtime::ServiceError(runtime::ServiceErrorCode::PermissionDenied,
+                                        verb + " needs FORCE in a program");
+        pendingFileJob_ = std::make_unique<runtime::fileops::Job>(*storage_, std::move(plan));
+    }
+    bool done = false;
+    try {
+        done = pendingFileJob_->run(std::chrono::milliseconds(20));
+    } catch (...) {
+        clearFileJob();
+        throw;
+    }
+    if (done) clearFileJob();
+    return done;
 }
 
 void Interpreter::clearFileJob() noexcept {
@@ -4309,39 +4486,7 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
         return value;
     };
     auto normalizePath = [&](const std::string& inputPath) {
-        std::string path = inputPath;
-        std::string drive;
-        const auto colon = path.find(':');
-        if (colon != std::string::npos) {
-            drive = path.substr(0, colon + 1);
-            path.erase(0, colon + 1);
-            while (!path.empty() && path.front() == '/') path.erase(path.begin());
-        } else if (!path.empty() && path.front() != '/' && !current_directory_.empty()) {
-            path = current_directory_ + "/" + path;
-        }
-        std::vector<std::string> parts;
-        std::size_t start = 0;
-        while (start <= path.size()) {
-            const auto end = path.find('/', start);
-            const auto component = path.substr(start, end == std::string::npos ? end : end - start);
-            if (component.empty() || component == ".") {}
-            else if (component == "..") {
-                if (!parts.empty()) parts.pop_back();
-                else if (drive.empty())
-                    throw runtime::ServiceError(runtime::ServiceErrorCode::InvalidPath,
-                                                "storage path cannot escape the configured root");
-            }
-            else parts.push_back(component);
-            if (end == std::string::npos) break;
-            start = end + 1;
-        }
-        std::string result = drive;
-        if (!drive.empty()) result += "/";
-        for (const auto& part : parts) {
-            if (!result.empty() && result.back() != '/') result += "/";
-            result += part;
-        }
-        return result;
+        return normalizeStoragePath(inputPath);
     };
     auto splitRenamePaths = [&](const std::string& text) {
         bool quoted = false;
@@ -5297,59 +5442,9 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
             if (uppercaseAscii(argument) == "DETAILS" ||
                 uppercaseAscii(argument).rfind("DETAILS ", 0) == 0)
                 throw std::runtime_error("DIR DETAILS was replaced by CAT");
-            std::string path;
-            std::string pattern;
-            if (!argument.empty()) {
-                std::string raw = commandPathValue(argument, commandName);
-                const auto separator = raw.find_last_of("/:");
-                const std::string leaf = separator == std::string::npos ? raw :
-                    raw.substr(separator + 1);
-                if (hasWildcard(leaf)) {
-                    pattern = leaf;
-                    raw.erase(separator == std::string::npos ? 0 : separator + 1);
-                    if (raw.empty()) raw = ".";
-                }
-                path = normalizePath(raw);
-            } else {
-                path = current_directory_;
-            }
-            // Stream the directory through the bounded cursor; a std::vector of
-            // every entry needs one large contiguous block on a fragmented heap.
-            std::deque<runtime::FileEntry> entries;
-            const auto accept = [&](const std::string& name, bool isDirectory,
-                                    std::uintmax_t size) {
-                if (pattern.empty() || wildcardMatch(pattern, name))
-                    entries.push_back(runtime::FileEntry{name, size, isDirectory});
-            };
-            std::unique_ptr<runtime::DirectoryCursor> cursor;
-            try {
-                cursor = storage_->openDirectory(path);
-            } catch (const runtime::Error& error) {
-                if (error.code() != runtime::ErrorCode::UnsupportedOperation) throw;
-            }
-            if (cursor) {
-                runtime::DirectoryEntry item;
-                for (;;) {
-                    const auto result = cursor->next(item);
-                    if (result == runtime::DirectoryCursorResult::End) break;
-                    if (result == runtime::DirectoryCursorResult::Pending) continue;
-                    accept(item.name, item.metadata.directory,
-                           static_cast<std::uintmax_t>(item.metadata.size));
-                }
-            } else {
-                for (const auto& item : storage_->list(path))
-                    accept(item.name, item.isDirectory, item.size);
-            }
-            std::string listing;
-            if (catalog) {
-                listing = catListing(std::move(entries), storage_->space(path));
-            } else {
-                std::size_t bytes = 0;
-                for (const auto& entry : entries) bytes += entry.name.size() + 2;
-                listing.reserve(bytes);
-                for (const auto& entry : entries)
-                    listing += entry.name + (entry.isDirectory ? "/" : "") + "\n";
-            }
+            const std::string listing = directoryListing(
+                argument.empty() ? std::string{} : commandPathValue(argument, commandName),
+                catalog);
             if (writeGeneratedListing(channel, listing)) {
                 preserveInteractiveTail();
                 return ExecutionStatus::Suspended;

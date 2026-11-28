@@ -178,6 +178,11 @@ private:
     std::size_t output_column_ = 0;
     runtime::ChannelId default_output_channel_ = 1;
     std::string current_directory_;
+    std::string normalizeStoragePath(const std::string& inputPath) const;
+    std::string directoryListing(const std::string& rawPath, bool catalog);
+    // Program form of the file commands; returns true when finished, false to retry.
+    bool programFileCommand(const std::string& verb, const std::vector<std::string>& paths,
+                            bool force);
     std::string pendingRunSource_;
     std::string pendingInteractiveTail_;
     std::optional<InteractiveLineEdit> pendingLineEdit_;
