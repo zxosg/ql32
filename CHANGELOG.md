@@ -17,6 +17,7 @@
 - `HEAP STATS` reports internal and PSRAM free/largest (`ifree`, `ilargest`, `psfree`, `pslargest`); new `ql32_tenstar_esp32s3_diag` env; Tenstar hardware test report `docs/test-results/tenstar-hardware-2026-11-28.md`; `examples/stress/bench.bas`.
 - `examples/startup/startup.bas`: boot splash (large QL32 title; version, free memory and platform in the small font) that stays on screen after boot (held as a frozen image, ~40K, reclaimed automatically under memory pressure). Copy it to `FFS:/startup.bas` to run at boot. One shared source: layout is computed at run time from window size and font metrics so it is centred on every default resolution (host-tested at six sizes; only the CYD is hardware-verified). See `examples/startup/README.md`.
 
+- Build: root `ql32.inc` is the single source of truth. `tools/sync_ql32_inc.py` (PlatformIO pre-script for every environment, and CMake configure) regenerates `data/ql32.inc` and the Tenstar board copy; the copies stay committed so `pio run -t uploadfs` works on a clean checkout, and the drift ctests remain.
 - Fix: the Tenstar board and `data/` copies of `ql32.inc` had drifted from the root file (missing `KSys*`, `KCapability*`, `KFont*` constants); they are synchronised and two ctests keep them identical.
 - Errors: using a built-in function name as a variable (`ln=3`, `PRINT ln`) names the function and the cause.
 - Language: `ABS(x)` and `SGN(x)`;
