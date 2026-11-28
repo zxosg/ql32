@@ -86,6 +86,12 @@ target_include_directories(ql32_bytecode_footprint PRIVATE src)
 
 if(QL32_BUILD_TESTS)
   enable_testing()
+  # The device and board copies of ql32.inc must stay identical to the root file.
+  add_test(NAME ql32_inc_data_copy
+    COMMAND ${CMAKE_COMMAND} -E compare_files ${CMAKE_SOURCE_DIR}/ql32.inc ${CMAKE_SOURCE_DIR}/data/ql32.inc)
+  add_test(NAME ql32_inc_tenstar_copy
+    COMMAND ${CMAKE_COMMAND} -E compare_files ${CMAKE_SOURCE_DIR}/ql32.inc
+      ${CMAKE_SOURCE_DIR}/data/boards/ql32_tenstar_esp32s3/ql32.inc)
   add_executable(ql32_application_extensions_tests tests/application_extensions_tests.cpp)
   target_link_libraries(ql32_application_extensions_tests PRIVATE ql32_host)
   add_test(NAME ql32_application_extensions_tests COMMAND ql32_application_extensions_tests)
