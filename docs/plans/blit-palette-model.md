@@ -1,6 +1,6 @@
 # BLIT palette model: no-conversion blit with isolated palette commands
 
-Status: analysis only, no code. Written against `origin/main`. Speed figures are
+Status: implemented (raw BLIT, BLIT MAP, IMAGEPALETTE/IMAGECOLORS, small-image row cache, palette restore at program end). Written against `origin/main`. Speed figures are
 estimates from reading the code (not measured) unless stated.
 
 ## 1. Proposal

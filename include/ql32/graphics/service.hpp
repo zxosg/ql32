@@ -112,6 +112,24 @@ public:
     // DEFAULTS: sets ink/paper, normal OVER and the built-in fonts on every open
     // window of `session` (or of all sessions) without creating windows.
     virtual void applyChannelDefaults(SessionId, bool /*allSessions*/, ColorIndex, ColorIndex) {}
+    // Copy `height` rows of packed 4-bit indices (high nibble first, `stride`
+    // bytes per row) without colour mapping; pixels equal to `key` are skipped.
+    // Presents the covered region once.
+    virtual void drawPackedImage(SessionId session, ChannelId channel, Point topLeft,
+                                 const std::uint8_t* packed, std::uint32_t stride,
+                                 std::uint32_t width, std::uint32_t height,
+                                 std::optional<ColorIndex> key = {}) {
+        std::vector<std::uint8_t> row(width);
+        for (std::uint32_t y = 0; y < height; ++y) {
+            const auto* source = packed + static_cast<std::size_t>(y) * stride;
+            for (std::uint32_t x = 0; x < width; ++x)
+                row[x] = (x & 1u) == 0 ? source[x / 2u] >> 4 : source[x / 2u] & 0x0Fu;
+            drawIndexedRow(session, channel,
+                           {topLeft.x, static_cast<std::int32_t>(
+                               static_cast<std::int64_t>(topLeft.y) + y)},
+                           row.data(), row.size(), key);
+        }
+    }
     virtual void drawIndexedRow(SessionId session, ChannelId channel, Point topLeft,
                                 const std::uint8_t* pixels, std::size_t count,
                                 std::optional<ColorIndex> transparentIndex = {}) {
@@ -276,6 +294,10 @@ public:
         setUpdateMode(session, UpdateMode::Auto);
         update(session);
     }
+
+    // Called when a program or task ends: restores the display palette if the
+    // session changed it, so the next program and the prompt start clean.
+    virtual void releasePaletteState(SessionId) {}
 
     virtual WindowInfo windowInfo(SessionId session) = 0;
     virtual WindowInfo windowInfo(SessionId session, ChannelId channel) {

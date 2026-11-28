@@ -214,7 +214,7 @@ constexpr Keyword keywords[] = {
 constexpr std::string_view builtinCommands[] = {
     "WRITE", "CLOSE", "INPUT", "ALERT", "IPRINT", "BUSY", "DTEXT", "DEDIT", "DINT", "DFLOAT",
     "DCHOICE", "DCHECK", "DBUTTONS", "MCARD", "MENABLE", "GETNET", "DISNET",
-    "INK", "PAPER", "OVER", "PALETTE", "PALROT", "PALSHIFT", "PALFADE",
+    "INK", "PAPER", "OVER", "PALETTE", "PALROT", "PALSHIFT", "PALFADE", "IMAGEPALETTE",
     "FLASH", "PLOT", "LINE", "RECT", "CIRCLE", "TEXT", "GCOPY",
     "FONT", "GFONT", "UNLOADFONT",
     "CLS", "ROTATE", "WINDOW",
@@ -233,7 +233,7 @@ constexpr std::string_view builtinFunctions[] = {
     "CONFIRM", "DIALOG", "DINIT", "DGET", "DGET$", "MINIT", "MENU", "NETSTAT$",
     "NETADDR$", "NETSIGNAL", "NETTIME$", "GETCHANNEL", "GETTASK", "GWIDTH", "GHEIGHT", "GDEPTH",
     "GORIGINX", "GORIGINY", "GROTATION", "GPALETTESIZE", "GPALETTE$", "GX", "GY",
-    "LOADFONT", "GETFONT", "LOADIMAGE", "SYSINFO$", "CAPABILITY",
+    "LOADFONT", "GETFONT", "LOADIMAGE", "IMAGEPALETTE", "IMAGECOLORS", "SYSINFO$", "CAPABILITY",
     "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER", "BRIGHTNESS", "ARG$",
     "ABS", "SGN", "FILETYPE", "FSIZE", "FILENAME$", "FILEDIR$", "FILEEXT$", "FILEBASE$",
     "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$"
@@ -550,6 +550,8 @@ std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "LOADFONT") return {1, true};
     if (instruction.name == "GETFONT") return {2, true};
     if (instruction.name == "LOADIMAGE") return {1, true};
+    if (instruction.name == "IMAGECOLORS") return {1, true};
+    if (instruction.name == "IMAGEPALETTE") return {2, instruction.expectsValue};
     if (instruction.name == "SYSINFO$") return {1, true};
     if (instruction.name == "CAPABILITY") return {1, true};
     if (instruction.name == "UNLOADIMAGE") return {1, false};
@@ -846,7 +848,7 @@ private:
         tokenStart_ = start;
         tokenLength_ = textLength;
         for (char& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        if (upper == "MODE" && peek() == '(')
+        if ((upper == "MODE" || upper == "IMAGEPALETTE") && peek() == '(')
             return Token(Kind::BuiltinFunction, keep(upper), line_, column);
         if (upper == "TASK" || upper == "ERR" || upper == "ERR$" || upper == "ERRX$" ||
             (upper == "LOC" && peek() == '('))
@@ -1495,6 +1497,12 @@ private:
                 } else if (instruction.name == "PALFADE") {
                     if (passedArguments != 4)
                         error(instruction, "PALFADE expects start, count, target RGB, and amount");
+                } else if (instruction.name == "IMAGEPALETTE") {
+                    if (instruction.expectsValue ? passedArguments != 2 :
+                            (passedArguments < 1 || passedArguments > 3))
+                        error(instruction, instruction.expectsValue ?
+                            "IMAGEPALETTE() expects an image handle and a colour index" :
+                            "IMAGEPALETTE expects an image handle and optional first index and count");
                 } else if (instruction.name == "BLIT") {
                     if (passedArguments != 3 && passedArguments != 4)
                         error(instruction,
@@ -1513,6 +1521,7 @@ private:
                            instruction.name != "PALSHIFT" &&
                            instruction.name != "PALFADE" &&
                            instruction.name != "BLIT" &&
+                           instruction.name != "IMAGEPALETTE" &&
                            instruction.name != "LINE" &&
                            instruction.name != "MODE" &&
                            passedArguments != arguments) {
@@ -2845,6 +2854,12 @@ private:
                 name.text == "FONT" || name.text == "GFONT" ||
                 name.text == "CLS" || name.text == "WINDOW" || name.text == "CLOSEWINDOW" ||
                 name.text == "XFER";
+            const bool blitMap = name.text == "BLIT" && check(Kind::Identifier) &&
+                uppercaseAscii(peek().text) == "MAP" && tokens_.has(current_ + 1) &&
+                tokens_[current_ + 1].kind != Kind::Equal &&
+                tokens_[current_ + 1].kind != Kind::Comma &&
+                tokens_[current_ + 1].kind != Kind::LeftParen;
+            if (blitMap) advance();
             const bool hasChannelArgument = supportsChannelSelector && match(Kind::Hash);
             if (hasChannelArgument) {
                 expression();
@@ -2859,6 +2874,7 @@ private:
             }
             const std::size_t arguments = commandArguments();
             emitCall(name, arguments, false, {}, hasChannelArgument);
+            if (blitMap) code_.back().mutableExtra().parameters = {std::string("MAP")};
             return;
         }
         if (check(Kind::BuiltinFunction) && peek().text == "TASK" &&

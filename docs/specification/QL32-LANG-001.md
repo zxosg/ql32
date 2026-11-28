@@ -309,7 +309,7 @@ map to `?`; Czech glyphs are not included initially.
 
 `LOADIMAGE(path$)` opens a session-owned indexed bitmap and returns its handle.
 `BLIT [#channel,] handle,x,y[,transparentIndex]` draws it into a graphics
-window, and `UNLOADIMAGE handle` closes the reader and releases the resource.
+window as a raw index copy (see below), and `UNLOADIMAGE handle` closes the reader and releases the resource.
 Loaded images are limited to 2,048 pixels per side and 1 MiB of pixel data.
 The QL/32-specific QIMG v2 file is uncompressed indexed-4 with an embedded
 palette. Its fixed 64-byte header contains `QIMG`, version `2`, format `4`,
@@ -317,12 +317,29 @@ little-endian width, height, row stride, and 32-bit payload size in the first
 16 bytes, followed by 16 RGB palette entries (48 bytes, RGB component order).
 The payload stores rows from top to bottom, two pixels per byte, with the left
 pixel in the high nibble. For odd widths the unused low nibble is ignored.
-Pixel indexes refer to the embedded palette. During `BLIT`, each source color
-maps to the nearest color in the active display palette; this does not change
-the shared display palette. The optional transparent index refers to the
-source image palette and skips matching pixels. Blits validate the complete
-image before drawing, batch the presentation, obey `GUPDATE`, and restore the
-caller's current ink. Image readers and handles belong to the interpreter
+Pixel indexes refer to the embedded palette. `BLIT` copies the image indices
+unchanged to the window (no colour mapping), so the image shows in its own
+colours only when the display palette holds them. `IMAGEPALETTE handle` loads
+the image palette into display entries `0..15`; `IMAGEPALETTE handle,first,count`
+loads `count` entries (1..16) starting at display index `first` (image colour
+`i` goes to `first+i`), which lets a program keep UI colours. `IMAGEPALETTE(handle,i)`
+returns image colour `i` as the packed `0xRRGGBB` value that `PALETTE` accepts
+and `IMAGECOLORS(handle)` returns the number of image palette entries (16).
+`BLIT MAP [#channel,] handle,x,y[,key]` is the compatibility form: each source
+colour maps to the nearest colour of the active display palette and the display
+palette is not changed. `CAPABILITY("image.rawblit")` is 1 where `BLIT` is raw.
+The optional transparent index is a source index (equal to the display index
+for raw `BLIT`) and skips matching pixels. Images of up to 4,096 payload bytes
+are read into RAM at `LOADIMAGE` (and the file is closed); larger ones stream
+rows from storage. A raw `BLIT` of a cached image presents once; blits obey
+`GUPDATE` and restore the caller's current ink. The display palette is shared
+by all windows and tasks, so images with different palettes cannot be shown
+correctly at the same time; a convention is to keep indices 0-7 for UI colours
+and load image palettes at 8 and above. The session that last changed the
+palette (`PALETTE`, `PALROT`, `PALSHIFT`, `PALFADE`, `IMAGEPALETTE`) owns it:
+when its program ends or the task is killed, the palette from before the
+first change is restored (a retained final image is then shown with the
+restored palette). Image readers and handles belong to the interpreter
 session and are released when it is destroyed. QIMG v1 is not supported.
 
 `GCOPY [#channel,] sx,sy,w,h,dx,dy[,op[,fill]]` copies the pixel rectangle

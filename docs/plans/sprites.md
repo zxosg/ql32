@@ -180,3 +180,16 @@ Findings:
 - Decision: the Grand Tour balls scene stays on `CIRCLE`. Sprites should
   not be built on the current streaming BLIT; they need a RAM-cached,
   pre-mapped (native pixel format) bitmap path first.
+
+## Raw BLIT results (CYD, 20 frames, ms/frame)
+
+After raw index-copy BLIT with the 4 KB row cache (`IMAGEPALETTE` applied once):
+
+| Size | Balls | Circle | BLIT+rect | Rect only | BLIT cost per ball |
+|------|-------|--------|-----------|-----------|--------------------|
+| 13x13 | 8 | 46.1 | 37.6 | 22.9 | 1.8 ms (was 5.2) |
+| 13x13 | 16 | 91.4 | 74.6 | 44.9 | 1.9 ms |
+| 24x24 | 8 | 47.6 | 39.8 | 22.9 | 2.1 ms |
+| 24x24 | 16 | 93.3 | 78.3 | 44.5 | 2.1 ms |
+
+Raw BLIT is about 2.9x cheaper than the old streamed nearest-colour BLIT and about 1.2-1.6x cheaper than filled circles including the erase rect. Absolute times differ from the #115 run (circle 38 ms then, 46 ms now) because of the debug bar and board state; compare columns within one run. Tenstar not re-benchmarked; golden 16/16 passes on both boards. The Grand Tour balls scene was left on circles (gain too small to justify risk).

@@ -41,6 +41,11 @@ public:
     void drawIndexedRow(SessionId session, ChannelId channel, Point topLeft,
                         const std::uint8_t* pixels, std::size_t count,
                         std::optional<ColorIndex> transparentIndex = {}) override;
+    void drawPackedImage(SessionId session, ChannelId channel, Point topLeft,
+                         const std::uint8_t* packed, std::uint32_t stride,
+                         std::uint32_t width, std::uint32_t height,
+                         std::optional<ColorIndex> key = {}) override;
+    void releasePaletteState(SessionId session) override;
     void rectangle(SessionId session, Point topLeft,
                    std::int32_t width, std::int32_t height) override;
     void rectangle(SessionId session, ChannelId channel, Point topLeft,
@@ -263,6 +268,10 @@ private:
     std::uint16_t rotationDegrees_ = 0;
     UpdateMode updateMode_ = UpdateMode::Auto;
     SessionId updateOwner_ = 0;
+    // The display palette is shared; the last session to change it owns it and
+    // the pristine copy is restored when that session's program ends.
+    SessionId paletteOwner_ = 0;
+    std::vector<RgbColor> savedPalette_;
     bool updateStateHeldByOther(SessionId session) const noexcept;
     // Changes made while GUPDATE is off; the next GUPDATE presents only these.
     Rect offDirty_{};
