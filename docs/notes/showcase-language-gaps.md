@@ -42,6 +42,7 @@ Running log. Each entry: gap, workaround, cost, suggested change, priority (H/M/
 - Cost: a few debug cycles on device (errors report the line number x10, e.g. "line 690" for line 69).
 - Suggested change: add `ABS`, allow MUSIC functions in expressions, report real line numbers and name the reserved word.
 - Priority: medium.
+- **Line numbers**: not a defect. `LOAD` of unnumbered source assigns stored numbers 10, 20, 30..., which errors and `LIST` report (file line 69 = 690); running a file directly reports physical lines. Documented in the reference (`LOAD`); `RENUMBER 1, 1` aligns them.
 - **Update**: `ABS`/`SGN` added (#104). MUSIC readbacks already work inside expressions on current main (regression test added). `ti$` and `ps` no longer fail on main. Misusing a built-in function name as a variable (`ln=3`, `PRINT ln`) now reports "'LN' is a built-in function ...".
 
 ## 26. Memory with music on the CYD
