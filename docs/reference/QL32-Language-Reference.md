@@ -206,7 +206,7 @@ limits and board pin ownership.
 | `STOP` | `STOP` | Ends the current run while retaining enough state for shell `CONTINUE`. | `IF pause% THEN STOP` |
 | `REM` | `REM text` or `' text` | Starts a comment through the end of the source line. `REMark` is also accepted. | `REM initialize counters` |
 | `CONST` | `CONST name = [sign] number` or `CONST name$ = string` | Declares an immutable compile-time numeric or string value in the module preamble. | `CONST Limit = 8` |
-| `OPTION` | `OPTION KOptMathSingle\|KOptMathDouble\|KEspCpuFreq80\|KEspCpuFreq160\|KEspCpuFreq240` | Selects math precision per module or requests device-wide ESP32 CPU frequency. Include `ql32.inc`; options must precede definitions and executable code. | `OPTION KOptMathSingle` |
+| `OPTION` | `OPTION KOptMathSingle\|KOptMathDouble\|KEspCpuFreq80\|KEspCpuFreq160\|KEspCpuFreq240` | Selects math precision per module or requests device-wide ESP32 CPU frequency. Include `ql32.inc`; options must precede executable code (definitions, e.g. from `INCLUDE`, may come first). | `OPTION KOptMathSingle` |
 | `DIV` | `integer DIV integer` | Floor quotient for integral Int32 operands. | `q% = 7 DIV 3` |
 | `MOD` | `integer MOD integer` | Remainder paired with floor `DIV`; divisor cannot be zero. | `r% = 7 MOD 3` |
 | `AND` | `number AND number` | Logical AND; returns `1` when both operands are nonzero. | `IF a% AND b% THEN PRINT "both"` |
@@ -302,7 +302,8 @@ Task supervisor commands are available in the embedded scheduler REPL. BASIC
 
 | Command | Syntax | Description | Short example |
 | --- | --- | --- | --- |
-| `TASK` | `TASK "path.bas"[, KTaskWait]` | Starts a worker session; optional wait suspends only the caller until completion. | `TASK "worker.bas"` |
+| `ARG$` | `ARG$()` | Returns the argument string passed by `TASK path, arg$` ("" if none). | `scene$ = ARG$()` |
+| `TASK` | `TASK "path.bas"[, KTaskWait + KTaskSupervisor][, arg$]` | Starts a worker session; optional wait suspends only the caller until completion. `KTaskSupervisor` (supervisor callers only) grants `TASKVIEW`, `TILE`, `PRIORITY id,w`, `SUSPEND id`, `RESUME id`, `SLICE n`, `WINDOWMODE ISOLATED\|SHARED`, `DEBUGBAR ON\|OFF`. | `TASK "worker.bas"` |
 | `TASKVIEW` | `TASKVIEW id, x, y, width, height[, offsetX, offsetY]` | Positions/clips a task's graphics canvas. `[DISPLAY]` | `TASKVIEW id%, 0, 0, 120, 120` |
 | `KILL` | `KILL taskId` | Stops an active task and cleans its session resources. | `KILL id%` |
 | `PAUSE` | `PAUSE milliseconds` | Suspends only the current task; `PAUSE 0` yields to the scheduler. | `PAUSE 100` |
@@ -515,6 +516,7 @@ target shell services. Examples use prompt syntax.
 | `DIAGNOSTICS` | `DIAGNOSTICS ON\|RESET` | Enables per-task counters or resets counters and trace. | `DIAGNOSTICS ON` |
 | `TRACE` | `TRACE ON` | Keeps a bounded recent instruction trace. | `TRACE ON` |
 | `STATS` | `STATS` | Displays execution counters and available memory information. | `STATS` |
+| `BRIGHTNESS` | `BRIGHTNESS n` / `BRIGHTNESS()` | Sets the display backlight 0..255 (255 at boot), or returns it (-1 when fixed). Check `CAPABILITY("display.backlight")`; unsupported boards raise a trappable error. | `BRIGHTNESS 64` |
 | `DEBUGBAR` | `DEBUGBAR` | Displays the debug bar when a presenter supports it. | `DEBUGBAR` |
 
 ## Constants and include files

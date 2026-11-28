@@ -313,6 +313,9 @@ public:
         throw std::runtime_error("debug overlay unsupported");
     }
     virtual bool debugOverlayEnabled() const noexcept { return false; }
+    // Backlight level 0..255, or -1 when the display backlight is fixed.
+    virtual int backlightLevel() const { return -1; }
+    virtual bool setBacklightLevel(std::uint8_t) { return false; }
     virtual void setDebugOverlayText(const std::string&) {}
 };
 

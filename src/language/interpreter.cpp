@@ -234,7 +234,7 @@ constexpr std::string_view builtinFunctions[] = {
     "NETADDR$", "NETSIGNAL", "NETTIME$", "GETCHANNEL", "GETTASK", "GWIDTH", "GHEIGHT", "GDEPTH",
     "GORIGINX", "GORIGINY", "GROTATION", "GPALETTESIZE", "GPALETTE$", "GX", "GY",
     "LOADFONT", "GETFONT", "LOADIMAGE", "SYSINFO$", "CAPABILITY",
-    "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER",
+    "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER", "BRIGHTNESS", "ARG$",
     "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$"
 };
 
@@ -426,6 +426,23 @@ bool builtinKeyConstant(std::string_view name, double& value) {
     return false;
 }
 
+// Supervisor commands that stay ordinary identifiers elsewhere (a variable or a user
+// definition of the same name wins). Returns the argument count or -1.
+int softCommandArguments(const std::string& name) {
+    const std::string upper = uppercaseAscii(name);
+    if (upper == "SUSPEND" || upper == "RESUME" || upper == "SLICE" || upper == "WINDOWMODE" ||
+        upper == "DEBUGBAR" || upper == "BRIGHTNESS")
+        return 1;
+    return upper == "PRIORITY" ? 2 : -1;
+}
+
+bool wordArgumentOf(const std::string& command, const std::string& word) {
+    const std::string c = uppercaseAscii(command);
+    const std::string w = uppercaseAscii(word);
+    return (c == "WINDOWMODE" && (w == "ISOLATED" || w == "SHARED")) ||
+           (c == "DEBUGBAR" && (w == "ON" || w == "OFF"));
+}
+
 bool isBuiltinName(const std::string& name) {
     return isBuiltinCommandName(name) || isBuiltinFunctionName(name);
 }
@@ -469,7 +486,8 @@ std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "INSTR") return {2, true};
     if (instruction.name == "MIN" || instruction.name == "MAX") return {2, true};
     if (instruction.name == "CLAMP") return {3, true};
-    if (instruction.name == "TICKS" || instruction.name == "TIMER" ||
+    if (instruction.name == "TICKS" || instruction.name == "TIMER" || instruction.name == "ARG$" ||
+        (instruction.name == "BRIGHTNESS" && instruction.expectsValue) ||
         instruction.name.str().rfind("MUSIC.", 0) == 0) return {0, true};
     if (instruction.name == "RANDOMIZE") return {1, false};
     if (instruction.name == "FREE") return {0, true};
@@ -828,7 +846,7 @@ private:
         if (isBuiltinFunctionName(upper) &&
             (peek() == '(' ||
              (upper != "TICKS" && upper != "TIMER" && upper != "MIN" && upper != "MAX" &&
-              upper != "CLAMP" && upper != "INSTR")))
+              upper != "CLAMP" && upper != "INSTR" && upper != "BRIGHTNESS" && upper != "ARG$")))
             return Token(Kind::BuiltinFunction, keep(upper), line_, column);
         const Keyword* matched = nullptr;
         for (const Keyword& keyword : keywords) {
@@ -1320,6 +1338,18 @@ private:
                 tokens_[current_ + 1].kind == Kind::End ||
                 tokens_[current_ + 1].kind == Kind::Identifier);
     }
+    // Names a keyword used where a name is required instead of a bare "expected ...".
+    [[noreturn]] void nameError(const char* expected) const {
+        const Token& token = peek();
+        const std::string text(token.text);
+        if (token.kind != Kind::Number && token.kind != Kind::String && !text.empty() &&
+            std::isalpha(static_cast<unsigned char>(text[0]))) {
+            const std::string message = "'" + text + "' is a reserved word and cannot be used as a name (" +
+                                        expected + ")";
+            error(token, message.c_str());
+        }
+        error(token, expected);
+    }
     [[noreturn]] void error(const Token& token, const char* message) const {
         throw runtime::Error(runtime::ErrorCode::Syntax,
             "line " + std::to_string(currentBasicLine_ != 0 ? currentBasicLine_ : token.line) + ", column " +
@@ -1342,12 +1372,14 @@ private:
         code_.push_back(std::move(instruction));
     }
     void resolveCalls(bool tolerateUnresolvedCalls) {
+        relinkArraySlices();
         std::unordered_map<std::string,
             std::pair<std::shared_ptr<const std::vector<std::string>>,
                       std::shared_ptr<const std::vector<std::string>>>> sharedNames;
         for (Instruction& instruction : code_) {
             if (instruction.op != Op::Call) continue;
-            if (isBuiltinName(instruction.name)) {
+            if (isBuiltinName(instruction.name) &&
+                !(instruction.name == "BRIGHTNESS" && !instruction.expectsValue)) {
                 const auto [arguments, returnsValue] = builtinSignature(instruction);
                 if (instruction.channelArgument && instruction.argCount() == 0)
                     error(instruction, "channel selector is missing");
@@ -1390,8 +1422,8 @@ private:
                     if (!instruction.channelArgument || passedArguments != 4)
                         error(instruction, "XFER expects #channel, tx address/length, and rx address/length");
                 } else if (instruction.name == "TASK") {
-                    if (passedArguments < 1 || passedArguments > 2)
-                        error(instruction, "TASK expects a filename and optional flags");
+                    if (passedArguments < 1 || passedArguments > 3)
+                        error(instruction, "TASK expects a filename, optional flags and optional argument string");
                 } else if (instruction.name == "TASKVIEW") {
                     if (passedArguments != 5 && passedArguments != 7)
                         error(instruction, "TASKVIEW expects task ID, origin X/Y, canvas width/height, and optional offset X/Y");
@@ -1487,6 +1519,14 @@ private:
                         error(instruction, "incorrect array rank");
                     instruction.op = Op::ArrayGet;
                     instruction.rank = array->second;
+                    continue;
+                }
+                const int soft = instruction.expectsValue ? -1 : softCommandArguments(instruction.name);
+                if (soft >= 0) {
+                    if (instruction.argCount() != static_cast<std::size_t>(soft))
+                        error(instruction, "incorrect argument count");
+                    instruction.name = uppercaseAscii(instruction.name);
+                    instruction.builtin = true;
                     continue;
                 }
                 if (tolerateUnresolvedCalls) continue;
@@ -1624,8 +1664,9 @@ private:
                 if (check(Kind::Newline) || check(Kind::Colon) || check(Kind::End) ||
                     check(Kind::Else) || check(Kind::EndKeyword)) continue;
             }
+            // Definitions (e.g. from an INCLUDE) do not end the CONST/OPTION preamble.
             const bool moduleDeclaration = moduleScope &&
-                (check(Kind::Const) || check(Kind::Option));
+                (check(Kind::Const) || check(Kind::Option) || check(Kind::Define));
             statement(moduleScope);
             if (moduleScope && !moduleDeclaration) moduleCodeStarted_ = true;
             if (!check(Kind::End) && !check(Kind::Newline) && !check(Kind::Colon) &&
@@ -1788,9 +1829,23 @@ private:
             constants_.find(name.text) == constants_.end())
             error(name, "name is a reserved built-in key constant");
     }
+    // `name(...) =` before the DIM is seen (definitions precede DIM): an array store.
+    bool assignsToUndeclaredArray() const {
+        if (definitions_.find(peek().text) != definitions_.end() || isBuiltinName(peek().text) ||
+            declaredFunctions_.find(peek().text) != declaredFunctions_.end())
+            return false;
+        std::size_t i = current_ + 2;
+        for (int depth = 1; tokens_.has(i); ++i) {
+            const Kind kind = tokens_[i].kind;
+            if (kind == Kind::End || kind == Kind::Newline) return false;
+            if (kind == Kind::LeftParen) ++depth;
+            if (kind == Kind::RightParen && --depth == 0) break;
+        }
+        return tokens_.has(i + 1) && tokens_[i + 1].kind == Kind::Equal;
+    }
     void blockDim() {
         const Token keyword = advance();
-        if (!check(Kind::Identifier)) error(peek(), "expected array name after DIM");
+        if (!check(Kind::Identifier)) nameError("expected array name after DIM");
         const Token name = advance();
         rejectKeyConstantName(name);
         if (constants_.find(name.text) != constants_.end())
@@ -1906,13 +1961,13 @@ private:
         } else {
             error(peek(), "expected PROCEDURE or FUNCTION after DEFINE");
         }
-        if (!check(Kind::Identifier)) error(peek(), "expected definition name");
+        if (!check(Kind::Identifier)) nameError("expected definition name");
         const Token name = advance();
         std::vector<std::string> parameters;
         if (match(Kind::LeftParen)) {
             if (!check(Kind::RightParen)) {
                 do {
-                    if (!check(Kind::Identifier)) error(peek(), "expected parameter name");
+                    if (!check(Kind::Identifier)) nameError("expected parameter name");
                     const Token parameter = advance();
                     rejectKeyConstantName(parameter);
                     if (constants_.find(parameter.text) != constants_.end())
@@ -1958,9 +2013,9 @@ private:
             }
             if (!match(Kind::Local)) break;
             if (localBasicLine != 0) currentBasicLine_ = localBasicLine;
-            if (!check(Kind::Identifier)) error(peek(), "expected local variable name");
+            if (!check(Kind::Identifier)) nameError("expected local variable name");
             do {
-                if (!check(Kind::Identifier)) error(peek(), "expected local variable name");
+                if (!check(Kind::Identifier)) nameError("expected local variable name");
                 const Token local = advance();
                 rejectKeyConstantName(local);
                 if (constants_.find(local.text) != constants_.end())
@@ -1995,7 +2050,7 @@ private:
     }
     void blockFor() {
         const Token keyword = advance();
-        if (!check(Kind::Identifier)) error(peek(), "expected numeric FOR variable");
+        if (!check(Kind::Identifier)) nameError("expected numeric FOR variable");
         const Token variable = advance();
         rejectKeyConstantName(variable);
         if (constants_.find(variable.text) != constants_.end())
@@ -2043,7 +2098,7 @@ private:
             }
             if (!match(Kind::Next)) error(peek(), "expected NEXT for inline FOR");
             const Token nextToken = previous();
-            if (!check(Kind::Identifier)) error(peek(), "expected variable after NEXT");
+            if (!check(Kind::Identifier)) nameError("expected variable after NEXT");
             const Token nextVariable = advance();
             if (nextVariable.text != variable.text)
                 error(nextVariable, "NEXT variable does not match FOR");
@@ -2063,7 +2118,7 @@ private:
         block();
         if (!match(Kind::EndKeyword)) error(peek(), "expected END FOR");
         if (!match(Kind::For)) error(peek(), "expected FOR after END");
-        if (!check(Kind::Identifier)) error(peek(), "expected variable after END FOR");
+        if (!check(Kind::Identifier)) nameError("expected variable after END FOR");
         const Token endVariable = advance();
         if (endVariable.text != variable.text)
             error(endVariable, "END FOR variable does not match FOR");
@@ -2080,7 +2135,7 @@ private:
     }
     void blockRepeat() {
         const Token keyword = advance();
-        if (!check(Kind::Identifier)) error(peek(), "expected REPeat loop name");
+        if (!check(Kind::Identifier)) nameError("expected REPeat loop name");
         const Token name = advance();
         const std::size_t loopId = nextLoopId_++;
         const std::size_t test = code_.size();
@@ -2122,7 +2177,7 @@ private:
         block();
         if (!match(Kind::EndKeyword)) error(peek(), "expected END REPeat");
         if (!match(Kind::Repeat)) error(peek(), "expected REPeat after END");
-        if (!check(Kind::Identifier)) error(peek(), "expected name after END REPeat");
+        if (!check(Kind::Identifier)) nameError("expected name after END REPeat");
         const Token endName = advance();
         if (endName.text != name.text) error(endName, "END REPeat name does not match REPeat");
         const std::size_t tailTest = code_.size();
@@ -2252,7 +2307,7 @@ private:
                 error(keyword, "CONST is only valid in the module preamble");
             if (moduleCodeStarted_)
                 error(keyword, "CONST declarations must precede definitions and executable code");
-            if (!check(Kind::Identifier)) error(peek(), "expected constant name");
+            if (!check(Kind::Identifier)) nameError("expected constant name");
             const Token name = advance();
             if (constants_.find(name.text) != constants_.end() ||
                 definitions_.find(name.text) != definitions_.end() ||
@@ -2431,7 +2486,7 @@ private:
             if (operationName == "IN") {
                 expression();
                 if (!match(Kind::Comma)) error(peek(), "expected ',' before input variable");
-                if (!check(Kind::Identifier)) error(peek(), "expected string variable after IN");
+                if (!check(Kind::Identifier)) nameError("expected string variable after IN");
                 const Token target = advance();
                 if (target.text.empty() || target.text.back() != '$')
                     error(target, "binary IN target must be a string variable ending in '$'");
@@ -2450,14 +2505,14 @@ private:
         }
         if (match(Kind::Next)) {
             const Token keyword = previous();
-            if (!check(Kind::Identifier)) error(peek(), "expected variable after NEXT");
+            if (!check(Kind::Identifier)) nameError("expected variable after NEXT");
             const Token variable = advance();
             emitForNext(keyword, variable, true);
             return;
         }
         if (match(Kind::Exit)) {
             const Token keyword = previous();
-            if (!check(Kind::Identifier)) error(peek(), "expected loop name after EXIT");
+            if (!check(Kind::Identifier)) nameError("expected loop name after EXIT");
             const Token name = advance();
             emitExit(keyword, name);
             return;
@@ -2623,7 +2678,7 @@ private:
                         // prompt followed by destination variable
                     }
                 }
-                if (!check(Kind::Identifier)) error(peek(), "expected INPUT destination variable");
+                if (!check(Kind::Identifier)) nameError("expected INPUT destination variable");
                 do {
                     if (!check(Kind::Identifier))
                         error(peek(), "expected INPUT destination variable");
@@ -2789,7 +2844,8 @@ private:
         }
         if (check(Kind::BuiltinFunction))
             error(peek(), "function call must be used as a value");
-        if (check(Kind::Identifier) && (arrays_.find(peek().text) != arrays_.end() || isCurrentParameter(peek().text)) &&
+        if (check(Kind::Identifier) && (arrays_.find(peek().text) != arrays_.end() || isCurrentParameter(peek().text) ||
+                                        assignsToUndeclaredArray()) &&
             tokens_.has(current_ + 1) && tokens_[current_ + 1].kind == Kind::LeftParen) {
             const Token name = advance();
             const std::size_t rank = callArguments();
@@ -2856,6 +2912,17 @@ private:
                 if (isBuiltinFunctionName(name.text))
                     error(name, "function call must be used as a value");
                 error(peek(), "procedure calls use command syntax without parentheses");
+            }
+            if (softCommandArguments(name.text) >= 0) {
+                std::size_t arguments = 1;
+                if (check(Kind::Identifier) && wordArgumentOf(name.text, peek().text)) {
+                    const Token word = advance();
+                    emit(Op::Push, word, uppercaseAscii(word.text));
+                } else {
+                    arguments = commandArguments();
+                }
+                emitCall(name, arguments, false);
+                return;
             }
             std::vector<ArrayArgumentCandidate> arrayCandidates;
             const std::size_t arguments = commandArguments(&arrayCandidates);
@@ -2966,10 +3033,35 @@ private:
         }
         return false;
     }
+    bool isCurrentLocal(const std::string& name) const {
+        const auto definition = definitions_.find(currentDefinitionName_);
+        return definition != definitions_.end() &&
+               std::find(definition->second.locals.begin(), definition->second.locals.end(), name) !=
+                   definition->second.locals.end();
+    }
     void stringSlice(const Token& name) {
         const Token open = advance();
+        const std::size_t loadIndex = code_.size();
         emit(Op::Load, name, 0.0, name.text);
         stringSliceSuffix(open);
+        // A definition may precede the DIM of a global string array: `g$(i)` is then
+        // re-linked as an element read once the array is known.
+        if (!currentDefinitionName_.empty() && code_.back().sliceSingle &&
+            !isCurrentParameter(name.text) && !isCurrentLocal(name.text))
+            pendingSlices_.push_back({loadIndex, code_.size() - 1});
+    }
+    std::vector<std::pair<std::size_t, std::size_t>> pendingSlices_;
+    void relinkArraySlices() {
+        for (const auto& [load, slice] : pendingSlices_) {
+            const auto array = arrays_.find(code_[load].name);
+            if (array == arrays_.end() || array->second != 1) continue;
+            code_[slice].op = Op::ArrayGet;
+            code_[slice].name = code_[load].name;
+            code_[slice].rank = 1;
+            code_[load].op = Op::Jump;
+            code_[load].target = load + 1;
+        }
+        pendingSlices_.clear();
     }
     void stringSliceSuffix(const Token& open) {
         Instruction slice{Op::StringSlice, 0.0, {}, open.line, open.column()};
@@ -3217,6 +3309,20 @@ std::optional<std::string> includePathFromLine(const std::string& sourceLine,
     return path;
 }
 
+// CONST and OPTION lines are module declarations and do not close the INCLUDE preamble.
+bool isPreambleDeclaration(const std::string& line) {
+    const std::string text = trimSourceLine(line);
+    for (const std::string_view word : {std::string_view("CONST"), std::string_view("OPTION")}) {
+        if (text.size() <= word.size() || !std::isspace(static_cast<unsigned char>(text[word.size()])))
+            continue;
+        bool same = true;
+        for (std::size_t i = 0; i < word.size(); ++i)
+            same = same && std::toupper(static_cast<unsigned char>(text[i])) == word[i];
+        if (same) return true;
+    }
+    return false;
+}
+
 std::string expandIncludesRecursive(const std::string& source,
                                     runtime::StorageService* storage,
                                     const std::string& parent,
@@ -3261,7 +3367,8 @@ std::string expandIncludesRecursive(const std::string& source,
             continue;
         }
 
-        if (!trimSourceLine(line).empty() && !isSourceComment(line)) headerOpen = false;
+        if (!trimSourceLine(line).empty() && !isSourceComment(line) && !isPreambleDeclaration(line))
+            headerOpen = false;
         if (line.size() + 1 > maxBytes - expandedBytes)
             throw std::runtime_error("expanded source exceeds 64 KiB");
         expandedBytes += line.size() + 1;

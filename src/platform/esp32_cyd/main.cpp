@@ -620,6 +620,10 @@ void setup() {
             if (tftConsole) tftConsole->restoreOverlay(region);
         },
         [] { if (tftConsole) tftConsole->reconfigure(); });
+    // LEDC channel 7 at 5 kHz, 8-bit; audio does not use LEDC.
+    ledcSetup(7, 5000, 8);
+    ledcAttachPin(ql32::boards::esp32_2432s028::tftBacklight, 7);
+    framePresenter->beginBacklight([](std::uint8_t level) { ledcWrite(7, level); });
     graphics = std::make_shared<ql32::graphics::WindowedService>(
         display.width(), display.height(), framePresenter);
     graphics->setCanvasAdmission([](std::size_t bytes) {
@@ -766,7 +770,7 @@ void setup() {
         profile.values[5] = "ffs";
         profile.values[6] += ",ffs";
 #endif
-        profile.capabilities = {{"display", true}, {"input", true},
+        profile.capabilities = {{"display", true}, {"display.backlight", true}, {"input", true},
                                 {"storage", true}, {"network", true},
                                 {"wifi", true}, {"ps2", false}, {"serial", true},
                                 {"touch", true}, {"audio", true}, {"sdc", true}, {"sd",

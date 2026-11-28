@@ -1667,6 +1667,44 @@ bool runFails(ql32::Interpreter& interpreter, const std::string& source) {
     return false;
 }
 
+void testReservedWordErrorNamesKeyword() {
+    ql32::Interpreter interpreter;
+    std::string message;
+    try {
+        std::ostringstream out;
+        interpreter.execute("FOR step = 1 TO 3\nNEXT step\n", out);
+    } catch (const ql32::runtime::Error& error) {
+        message = error.what();
+    }
+    require(message.find("'STEP' is a reserved word") != std::string::npos,
+            ("reserved word not named: " + message).c_str());
+}
+
+void testProceduresUseGlobalArrays() {
+    ql32::Interpreter interpreter;
+    const std::string out = runBasic(interpreter,
+        "DIM g$(3)\nDIM n(3)\nDIM m(2,2)\n"
+        "DEFine PROCedure setit\ng$(0) = \"hi\"\nn(1) = 5\nm(1,2) = 7\nEND DEFine setit\n"
+        "DEFine FuNction getit\nRETurn n(1) + LEN(g$(0)) + m(1,2)\nEND DEFine getit\n"
+        "setit\nPRINT g$(0)\nPRINT getit()\n");
+    require(out == "hi\n14\n", "procedures must read and write global arrays");
+    ql32::Interpreter later;
+    require(runBasic(later,
+        "DEFine PROCedure setit\ng$(0) = \"hi\"\nn(1) = 5\nEND DEFine setit\n"
+        "DEFine FuNction getit\nRETurn n(1) + LEN(g$(0))\nEND DEFine getit\n"
+        "DIM g$(3)\nDIM n(3)\nsetit\nPRINT g$(0)\nPRINT getit()\n") == "hi\n7\n",
+        "procedures defined before DIM must use global arrays");
+}
+
+void testConstOptionAfterDefinitions() {
+    ql32::Interpreter second;
+    require(runBasic(second,
+        "DEFine FuNction two\nRETurn 2\nEND DEFine two\n"
+        "CONST KLate = 5\nPRINT KLate + two()\n") == "7\n", "CONST after definitions must be accepted");
+    ql32::Interpreter third;
+    require(runFails(third, "PRINT 1\nCONST KBad = 1\n"), "CONST after executable code still rejected");
+}
+
 void testKeyConstantNamesReserved() {
     const char* programs[] = {
         "KKeyUp=7\n", "kkeyup=7\n", "DIM KKeyUp(3)\n", "FOR KKeyUp=1 TO 2\nNEXT KKeyUp\n",
@@ -1789,6 +1827,9 @@ int main() {
     try {
         testLanguageAdditionsBatch2();
         testKeyConstantNamesReserved();
+        testConstOptionAfterDefinitions();
+        testReservedWordErrorNamesKeyword();
+    testProceduresUseGlobalArrays();
         testLanguageAdditionsBatch1();
         testPrintLinesAreChargedToSliceBudget();
         testInterpreterSessions();

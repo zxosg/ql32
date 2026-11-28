@@ -62,7 +62,10 @@ coverage against the complete keyword table.
 
 `INCLUDE "relative/path.bas"` is a QL/32 source directive processed before
 tokenization. It must appear in the module preamble, before executable module
-code and outside procedure bodies; blank lines and comments may precede it.
+code and outside procedure bodies; blank lines, comments, `CONST` and `OPTION`
+lines may precede it. `CONST` and `OPTION` may also follow definitions (such as
+an included body) but never executable code; a definition compiled before a
+`CONST` does not see that constant.
 Included files may contain more preamble includes and BASIC procedure/function
 definitions. Those definitions are textually inserted into the including
 module and can be called like local definitions. Includes resolve relative to
@@ -376,7 +379,11 @@ The DATA cursor is QL/32-specific and does not claim SMSQ/E conformance yet.
 session to the command prompt. It retains the compiled run and its VM state.
 The direct command `CONTINUE` resumes immediately after that `STOP`, preserving
 variables, procedure locals, loop state, channels, and the DATA cursor. It is
-not a program statement. `CONTINUE` with no saved run is an error. Editing,
+not a program statement. `CONTINUE` with no saved run is an error.
+Worker tasks started with `TASK` are separate sessions and are not cancelled by `STOP`,
+but the stopped foreground run no longer drives them: on the CYD only a few frames were
+observed to run afterwards. A director that wants its tasks to keep animating must stay
+running (for example in a `PAUSE` loop) instead of using `STOP`. Editing,
 loading, deleting, or clearing stored program lines invalidates the saved run;
 direct commands that only change variables do not. `RUN` discards any saved
 run and starts the stored program from its beginning. Reaching the end of a
@@ -454,6 +461,10 @@ variable, array, parameter, local, FOR/READ/INPUT target or definition name is a
 compile error ("name is a reserved built-in key constant"), never a silent
 shadow. `TICKS`, `TIMER`, `MIN`, `MAX`, `CLAMP` and `INSTR` are functions only
 when followed by `(`; without it they remain ordinary variable names.
+
+Definitions may read and write global arrays even when they appear before the
+`DIM` that declares them (QL/32-specific; the array must be dimensioned before
+the definition runs).
 
 Block `IF`, `FOR`, `REPeat`, `EXIT`, and `SELect ON` use SuperBASIC
 spellings. The M1 `FOR` target preserves the useful SuperBASIC range model:
@@ -789,6 +800,13 @@ starts a task. Its statement form `TASK "path.bas"` reports the new task ID to
 console channel `#0`; `task_id = TASK("path.bas")` returns the ID without
 printing. Add `KTaskWait` to wait for completion:
 `TASK "path.bas", KTaskWait` or `task_id = TASK("path.bas", KTaskWait)`.
+`TASK path, arg$` or `TASK path, flags, arg$` passes a string that the worker reads with
+`ARG$()` (empty when none was given; `arg$` stays an ordinary variable name).
+A supervisor (or already privileged) caller may add `KTaskSupervisor` (2) to grant the
+child the supervisor-only commands: `TASKVIEW`, `TILE`, and the statements
+`PRIORITY id, weight`, `SUSPEND id`, `RESUME id`, `SLICE n`, `WINDOWMODE ISOLATED|SHARED`
+and `DEBUGBAR ON|OFF`. Other callers get an error. These statement names are not reserved:
+a variable or user definition with the same name wins.
 Wait mode focuses the child while it runs, then resumes the caller. Child
 failure details are available through `ERR`, `ERR$`, and `ERRX$`. Without wait
 mode, source completion leaves the task at its own interactive prompt with its
@@ -1028,6 +1046,13 @@ whitespace is collapsed. These calls describe support compiled into the
 selected profile; they do not report changing state such as whether storage is
 mounted or Wi-Fi is associated. `audio` and `sdc` report compiled-in music and
 removable-card (`SDC:`) support, not whether a card is inserted.
+`CAPABILITY("display.backlight")` is 1 where the backlight is dimmable (CYD and Tenstar,
+LEDC PWM 5 kHz 8-bit) and 0 elsewhere. `BRIGHTNESS n` (integer 0..255, 255 = full, the boot
+default; nothing is persisted) sets it and `BRIGHTNESS()` returns the level, or -1 when the
+backlight is fixed. On such boards the statement fails with a trappable "display backlight
+is not adjustable" error. `BRIGHTNESS` is a function only when followed by `(`, so it can
+still be used as a variable name.
+
 Numeric profile properties are read through the same function: `CAPABILITY("display.width")`,
 `CAPABILITY("display.height")` (physical pixels, independent of the current window) and
 `CAPABILITY("display.depth")` (bits per pixel: 16 on CYD and Tenstar, 3 on the VGA boards,

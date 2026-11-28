@@ -30,14 +30,23 @@ public:
 
     runtime::TaskId startTask(std::string source, std::ostream& output,
                               runtime::TaskId caller, std::uint32_t flags,
-                              std::string name) override {
-        if ((flags & ~static_cast<std::uint32_t>(runtime::TaskStartWait)) != 0)
+                              std::string name, std::string argument) override {
+        constexpr std::uint32_t known = runtime::TaskStartWait | runtime::TaskStartSupervisor;
+        if ((flags & ~known) != 0)
             throw runtime::Error(runtime::ErrorCode::InvalidArgument,
                                  "unknown TASK option bits");
+        const bool grant = (flags & runtime::TaskStartSupervisor) != 0;
+        if (grant && !scheduler_.isPrivileged(caller))
+            throw runtime::Error(runtime::ErrorCode::InvalidTaskState,
+                                 "KTaskSupervisor requires a supervisor caller");
+        runtime::TaskId id;
         if ((flags & runtime::TaskStartWait) != 0)
-            return scheduler_.launchAndWait(std::move(source), output, caller,
-                                              std::move(name));
-        return scheduler_.launchWorker(std::move(source), output, std::move(name));
+            id = scheduler_.launchAndWait(std::move(source), output, caller, std::move(name));
+        else
+            id = scheduler_.launchWorker(std::move(source), output, std::move(name));
+        if (grant) (void)scheduler_.setPrivileged(id);
+        if (!argument.empty()) scheduler_.setTaskArgument(id, std::move(argument));
+        return id;
     }
 
     bool killTask(runtime::TaskId id) override {
@@ -123,7 +132,7 @@ public:
                               info.openChannels, info.viewport.originX,
                               info.viewport.originY, info.viewport.canvasWidth,
                               info.viewport.canvasHeight, info.viewport.offsetX,
-                              info.viewport.offsetY, info.name});
+                              info.viewport.offsetY, info.name, info.privileged});
         }
         return result;
     }
@@ -153,6 +162,7 @@ struct SessionScheduler::Task {
     bool programExecutionActive = false;
     bool interactive = false;
     bool supervisor = false;
+    bool privileged = false;
     bool interactiveSubmission = false;
     bool hasPendingSource = true;
     bool paused = false;
@@ -1134,6 +1144,27 @@ bool SessionScheduler::reap(TaskId id) {
     return false;
 }
 
+void SessionScheduler::setTaskArgument(TaskId id, std::string argument) {
+    for (auto& current : tasks_)
+        if (current->id == id && current->interpreter)
+            current->interpreter->setTaskArgument(std::move(argument));
+}
+
+bool SessionScheduler::setPrivileged(TaskId id) {
+    for (auto& current : tasks_)
+        if (current->id == id) {
+            current->privileged = true;
+            return true;
+        }
+    return false;
+}
+
+bool SessionScheduler::isPrivileged(TaskId id) const {
+    for (const auto& current : tasks_)
+        if (current->id == id) return current->supervisor || current->privileged;
+    return false;
+}
+
 std::optional<TaskInfo> SessionScheduler::task(TaskId id) const {
     for (const auto& current : tasks_)
         if (current->id == id) {
@@ -1144,6 +1175,7 @@ std::optional<TaskInfo> SessionScheduler::task(TaskId id) const {
                             current->paused,
                             current->interpreter ? current->interpreter->openChannelCount() : 0};
             info.name = current->name;
+            info.privileged = current->privileged;
             if (services_.graphics && current->interpreter)
                 info.viewport = services_.graphics->taskViewport(
                     current->interpreter->graphicsSessionId());
@@ -1163,6 +1195,7 @@ std::vector<TaskInfo> SessionScheduler::tasks() const {
                           current->paused,
                           current->interpreter ? current->interpreter->openChannelCount() : 0};
         info.name = current->name;
+        info.privileged = current->privileged;
         if (services_.graphics && current->interpreter)
             info.viewport = services_.graphics->taskViewport(
                 current->interpreter->graphicsSessionId());

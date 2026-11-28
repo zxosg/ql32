@@ -35,7 +35,9 @@ enum class TaskState {
 
 enum TaskStartFlag : std::uint32_t {
     TaskStartNone = 0,
-    TaskStartWait = 1U << 0
+    TaskStartWait = 1U << 0,
+    // A supervisor (or already privileged) caller grants the child supervisor-only commands.
+    TaskStartSupervisor = 1U << 1
 };
 
 enum class TaskResultField : std::uint32_t {
@@ -137,6 +139,7 @@ struct ManagedTaskInfo {
     std::int32_t canvasOffsetX = 0;
     std::int32_t canvasOffsetY = 0;
     std::string name;
+    bool privileged = false;
 };
 
 // Control surface available to the interactive BASIC supervisor.
@@ -145,7 +148,7 @@ public:
     virtual ~TaskControlService() = default;
     virtual TaskId startTask(std::string source, std::ostream& output,
                              TaskId caller, std::uint32_t flags,
-                             std::string name = {}) = 0;
+                             std::string name = {}, std::string argument = {}) = 0;
     virtual bool killTask(TaskId id) = 0;
     virtual bool logon(TaskId id) = 0;
     virtual TaskId logoff() = 0;
