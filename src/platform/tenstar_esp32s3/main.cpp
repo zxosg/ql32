@@ -493,6 +493,10 @@ void setup() {
             if (tftConsole) tftConsole->restoreOverlay(region);
         },
         [] { if (tftConsole) tftConsole->reconfigure(); });
+    // LEDC channel 7 at 5 kHz, 8-bit; audio does not use LEDC.
+    ledcSetup(7, 5000, 8);
+    ledcAttachPin(ql32::boards::tenstar_esp32s3::tftBacklight, 7);
+    framePresenter->beginBacklight([](std::uint8_t level) { ledcWrite(7, level); });
     graphics = std::make_shared<ql32::graphics::WindowedService>(
         display.width(), display.height(), framePresenter);
     graphics->setCanvasResizeObserver(
@@ -580,7 +584,7 @@ void setup() {
         profile.values = {QL32_VERSION_STRING, "unknown", "tenstar_ts_esp32s3_st7789",
                           "st7789-tft 240x135 rgb565", "serial", "ffs",
                           "tft,psram,network,wifi"};
-        profile.capabilities = {{"display", true}, {"input", true},
+        profile.capabilities = {{"display", true}, {"display.backlight", true}, {"input", true},
                                 {"storage", true}, {"audio", false}, {"sdc", false},
                                 {"network", true},
                                 {"wifi", true}, {"ps2", false}, {"serial", true},

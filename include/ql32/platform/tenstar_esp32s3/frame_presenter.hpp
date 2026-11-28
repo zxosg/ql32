@@ -22,6 +22,19 @@ public:
                            graphics::Rect, const RowProvider&) override;
     graphics::WindowInfo setRotation(std::uint16_t degrees) override;
     void rotationApplied() override;
+    // The sink drives the backlight pin; without one the backlight is fixed.
+    void beginBacklight(std::function<void(std::uint8_t)> sink) {
+        backlightSink_ = std::move(sink);
+        backlightLevel_ = 255;
+        if (backlightSink_) backlightSink_(255);
+    }
+    int backlight() const override { return backlightSink_ ? backlightLevel_ : -1; }
+    bool setBacklight(std::uint8_t level) override {
+        if (!backlightSink_) return false;
+        backlightLevel_ = level;
+        backlightSink_(level);
+        return true;
+    }
 
 private:
     TenstarSt7789Display& display_;
@@ -30,6 +43,8 @@ private:
     std::vector<std::uint16_t> row_;
     std::vector<graphics::ColorIndex> indexedRow_;
     std::uint16_t rotationDegrees_ = 0;
+    std::function<void(std::uint8_t)> backlightSink_;
+    std::uint8_t backlightLevel_ = 255;
 };
 
 } // namespace ql32::platform::tenstar_esp32s3

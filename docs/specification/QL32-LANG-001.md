@@ -1040,6 +1040,13 @@ whitespace is collapsed. These calls describe support compiled into the
 selected profile; they do not report changing state such as whether storage is
 mounted or Wi-Fi is associated. `audio` and `sdc` report compiled-in music and
 removable-card (`SDC:`) support, not whether a card is inserted.
+`CAPABILITY("display.backlight")` is 1 where the backlight is dimmable (CYD and Tenstar,
+LEDC PWM 5 kHz 8-bit) and 0 elsewhere. `BRIGHTNESS n` (integer 0..255, 255 = full, the boot
+default; nothing is persisted) sets it and `BRIGHTNESS()` returns the level, or -1 when the
+backlight is fixed. On such boards the statement fails with a trappable "display backlight
+is not adjustable" error. `BRIGHTNESS` is a function only when followed by `(`, so it can
+still be used as a variable name.
+
 Numeric profile properties are read through the same function: `CAPABILITY("display.width")`,
 `CAPABILITY("display.height")` (physical pixels, independent of the current window) and
 `CAPABILITY("display.depth")` (bits per pixel: 16 on CYD and Tenstar, 3 on the VGA boards,

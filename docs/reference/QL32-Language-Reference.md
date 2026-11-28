@@ -515,6 +515,7 @@ target shell services. Examples use prompt syntax.
 | `DIAGNOSTICS` | `DIAGNOSTICS ON\|RESET` | Enables per-task counters or resets counters and trace. | `DIAGNOSTICS ON` |
 | `TRACE` | `TRACE ON` | Keeps a bounded recent instruction trace. | `TRACE ON` |
 | `STATS` | `STATS` | Displays execution counters and available memory information. | `STATS` |
+| `BRIGHTNESS` | `BRIGHTNESS n` / `BRIGHTNESS()` | Sets the display backlight 0..255 (255 at boot), or returns it (-1 when fixed). Check `CAPABILITY("display.backlight")`; unsupported boards raise a trappable error. | `BRIGHTNESS 64` |
 | `DEBUGBAR` | `DEBUGBAR` | Displays the debug bar when a presenter supports it. | `DEBUGBAR` |
 
 ## Constants and include files
