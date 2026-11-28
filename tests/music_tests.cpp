@@ -268,6 +268,16 @@ void testMusicReadback() {
         "IF MUSIC STATE() = 0 THEN\nPRINT \"done\"\nEND IF\n", output);
     require(output.str() == "0\n1\n2\n1500\n90000\n128\nFake Song\ndone\n",
             "MUSIC readback functions returned unexpected values");
+    std::ostringstream expr;
+    interpreter.execute(
+        "a = MUSIC POS() + 1\nPRINT a\n"
+        "PRINT MUSIC LEN() / 2\nPRINT (MUSIC POS())\nPRINT MUSIC VOLUME() * 2\n"
+        "t$ = \"x\" + MUSIC TITLE$()\nPRINT t$\nPRINT LEN(MUSIC TITLE$())\n"
+        "PRINT MAX(MUSIC POS(), 3)\nPRINT MUSIC POS() - MUSIC LEN() < 0\n"
+        "IF MUSIC POS() > 1 AND MUSIC STATE() = 0 THEN PRINT \"ok\"\n"
+        "PRINT \"P=\"; MUSIC POS(); \" \"; MUSIC TITLE$()\n", expr);
+    require(expr.str() == "1501\n45000\n1500\n256\nxFake Song\n9\n1500\n1\nok\nP=1500 Fake Song\n",
+            "MUSIC readback functions failed inside expressions: ");
     ql32::Interpreter bare;
     bool unavailable = false;
     try {

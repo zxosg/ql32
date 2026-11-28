@@ -2867,8 +2867,12 @@ private:
             emitCall(name, arguments, false);
             return;
         }
-        if (check(Kind::BuiltinFunction))
-            error(peek(), "function call must be used as a value");
+        if (check(Kind::BuiltinFunction)) {
+            const Token fn = peek();
+            if (tokens_.has(current_ + 1) && tokens_[current_ + 1].kind == Kind::Equal)
+                error(fn, ("'" + fn.text + "' is a built-in function and cannot be used as a variable name").c_str());
+            error(fn, ("function call must be used as a value: '" + fn.text + "' is a built-in function").c_str());
+        }
         if (check(Kind::Identifier) && (arrays_.find(peek().text) != arrays_.end() || isCurrentParameter(peek().text) ||
                                         assignsToUndeclaredArray()) &&
             tokens_.has(current_ + 1) && tokens_[current_ + 1].kind == Kind::LeftParen) {
@@ -3182,7 +3186,7 @@ private:
                     emitCall(t, 0, true);
                     return;
                 }
-                error(t, "built-in function requires parentheses");
+                error(t, ("'" + t.text + "' is a built-in function and requires parentheses; it cannot be used as a variable name").c_str());
             }
             const std::size_t arguments = callArguments();
             emitCall(t, arguments, true);
