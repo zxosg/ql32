@@ -345,6 +345,18 @@ void testWaveforms() {
     require(loud[0] == 32767, "mixed tone must saturate, not wrap");
 }
 
+void testBreakStopsSessionMusic() {
+    auto music = std::make_shared<FakeMusic>();
+    ql32::Interpreter interpreter({}, {}, {}, {}, {}, {}, {}, 42, {}, {}, {}, {}, music);
+    std::ostringstream output;
+    interpreter.execute("BEEP 5, 440\n", output);
+    music->current = ql32::runtime::MusicPlaybackState::Playing;
+    require(music->owner == 42, "test setup did not give the session music");
+    interpreter.abortExecution();
+    require(music->owner == 0 && music->state() == ql32::runtime::MusicPlaybackState::Stopped,
+            "break did not stop the session's music");
+}
+
 void testBeepAndVolumeCommands() {
     using ql32::runtime::ToneWaveform;
     auto music = std::make_shared<FakeMusic>();
@@ -1285,6 +1297,7 @@ int main() {
         testYmTracker();
         testYmInterleavedStreamed();
         testBeepAndVolumeCommands();
+        testBreakStopsSessionMusic();
     } catch (const std::exception& error) {
         std::cerr << "music test failed: " << error.what() << '\n';
         return 1;

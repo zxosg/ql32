@@ -245,6 +245,9 @@ public:
         (void)channel;
         closeWindow(session);
     }
+    // Close every window of the session so the default layout and console
+    // bounds are restored. Unsupported adapters leave the layout untouched.
+    virtual void resetWindows(SessionId) {}
     // Re-arrange retained windows for the active display. Unsupported adapters
     // leave the current layout untouched and report false.
     virtual bool tileWindows() { return false; }

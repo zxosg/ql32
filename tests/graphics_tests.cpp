@@ -433,6 +433,25 @@ void testGraphicsUpdateCommandDispatch() {
             "GUPDATE modes or explicit flush were dispatched in the wrong order");
 }
 
+void testBreakRestoresDefaultWindowsAndConsole() {
+    auto presenter = std::make_shared<CapturingPresenter>();
+    auto graphics = std::make_shared<WindowedService>(32, 24, presenter);
+    graphics->setDefaultWindowBounds(0, {0, 18, 32, 6});
+    Rect consoleBounds{};
+    graphics->setConsoleBoundsCallback([&](Rect bounds) { consoleBounds = bounds; });
+    ql32::Interpreter interpreter({}, {}, {}, graphics);
+    std::ostringstream output;
+    interpreter.execute("WINDOW #1,0,0,32,24\nINK 2\nPLOT 3,3\nWINDOW #0,0,16,32,8\n", output);
+    require(consoleBounds.height == 8, "test setup did not shrink the console");
+    interpreter.abortExecution();
+    require(consoleBounds.y == 18 && consoleBounds.height == 6,
+            "break did not restore the default console bounds");
+    const auto& frame = presenter->lastFrame;
+    bool kept = false;
+    for (const auto px : frame.pixels) kept = kept || px != 0;
+    require(kept, "break cleared the program's picture");
+}
+
 void testGupdateOffSuppressesVmDrawingUntilExplicitUpdate() {
     auto presenter = std::make_shared<CapturingPresenter>();
     auto graphics = std::make_shared<WindowedService>(32, 24, presenter);
@@ -2984,6 +3003,7 @@ int main() {
     testDefaultFontHandleResetsSelections();
     testLoadFontIsBoundedAndChannelScoped();
     testGraphicsUpdateCommandDispatch();
+    testBreakRestoresDefaultWindowsAndConsole();
     testGupdateOffSuppressesVmDrawingUntilExplicitUpdate();
     testProgrammableGlobalPalette();
     testProgramControlledPaletteTransforms();
