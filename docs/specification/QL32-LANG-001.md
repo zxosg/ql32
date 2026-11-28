@@ -796,6 +796,8 @@ starts a task. Its statement form `TASK "path.bas"` reports the new task ID to
 console channel `#0`; `task_id = TASK("path.bas")` returns the ID without
 printing. Add `KTaskWait` to wait for completion:
 `TASK "path.bas", KTaskWait` or `task_id = TASK("path.bas", KTaskWait)`.
+`TASK path, arg$` or `TASK path, flags, arg$` passes a string that the worker reads with
+`ARG$()` (empty when none was given; `arg$` stays an ordinary variable name).
 A supervisor (or already privileged) caller may add `KTaskSupervisor` (2) to grant the
 child the supervisor-only commands: `TASKVIEW`, `TILE`, and the statements
 `PRIORITY id, weight`, `SUSPEND id`, `RESUME id`, `SLICE n`, `WINDOWMODE ISOLATED|SHARED`

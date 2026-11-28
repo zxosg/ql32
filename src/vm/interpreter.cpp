@@ -1369,7 +1369,13 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     const auto* path = std::get_if<std::string>(&arguments[0]);
                     if (!path) runtimeError(instruction, "string path required");
                     std::uint32_t flags = runtime::TaskStartNone;
-                    if (arguments.size() == 2) {
+                    std::string taskArgument;
+                    if (arguments.size() == 3 && !std::holds_alternative<std::string>(arguments[2]))
+                        runtimeError(instruction, "TASK argument must be a string");
+                    if (arguments.size() == 3) taskArgument = std::get<std::string>(arguments[2]);
+                    if (arguments.size() == 2 && std::holds_alternative<std::string>(arguments[1])) {
+                        taskArgument = std::get<std::string>(arguments[1]);
+                    } else if (arguments.size() >= 2) {
                         const auto* numericFlags = std::get_if<double>(&arguments[1]);
                         if (!numericFlags || !std::isfinite(*numericFlags) ||
                             std::trunc(*numericFlags) != *numericFlags ||
@@ -1379,7 +1385,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     }
                     const std::string source = storage_->readText(*path);
                     const runtime::TaskId id = taskControl_->startTask(
-                        source, output, task_id_, flags, *path);
+                        source, output, task_id_, flags, *path, std::move(taskArgument));
                     setErrorContext(runtime::ErrorCode::None);
                     if (instruction.expectsValue) {
                         pushValue(static_cast<double>(id));
@@ -2097,6 +2103,10 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 if (instruction.name == "CPUFREQ") {
                     pushValue(static_cast<double>(cpuFrequency_ ?
                         cpuFrequency_->currentFrequencyMHz() : 0));
+                    break;
+                }
+                if (instruction.name == "ARG$") {
+                    pushValue(taskArgument_);
                     break;
                 }
                 if (instruction.name == "TICKS" || instruction.name == "TIMER") {
