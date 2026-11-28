@@ -167,3 +167,8 @@ CONST KVgaMode640x400 = 3
 CONST KVgaMode640x480 = 4
 CONST KVgaDisplayOptionsDefault = 0
 CONST KVgaDisplayOptionDoubleBuffered = 1
+
+' FILETYPE() results
+CONST KFileMissing = -1
+CONST KFileRegular = 0
+CONST KFileDir = 1

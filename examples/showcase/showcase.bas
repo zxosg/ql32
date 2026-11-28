@@ -6,16 +6,17 @@ INCLUDE "gt-title.bas"
 DIM t(5)
 w = GWIDTH()
 h = GHEIGHT()
-scenes = 8
+scenes = 10
 autoSecs = 0
 holdScene = -1
 ticks = 0
 scene = 0
+free0 = FREE(0)
 REPeat tour
   IF scene = 0 THEN
     Title w, h, "THE GRAND TOUR", "v" + SYSINFO$(0), "space = next, Q = quit"
   END IF
-  IF scene >= 1 AND scene <= 6 THEN
+  IF scene >= 1 AND scene <= 8 THEN
     PAPER 0
     CLS
     sh = StageH()
@@ -45,6 +46,14 @@ REPeat tour
       cap$ = "4 tasks at 4 different paces"
       IF scene = 6 THEN cap$ = "UI never blocks the tiles"
     END IF
+    IF scene = 7 THEN
+      t(0) = TASK("FFS:/gt-s08-sound.bas")
+      cap$ = "BEEP waveforms + VTX music"
+    END IF
+    IF scene = 8 THEN
+      t(0) = TASK("FFS:/gt-s07-files.bas")
+      cap$ = "COPY / MOVE / DELETE / RMDIR"
+    END IF
     GFONT 1, 0
     INK 7
     TEXT 4, sh + 2, cap$
@@ -59,7 +68,8 @@ REPeat tour
       TASKVIEW t(0), 0, 0, TileW(), sh
       TASKVIEW t(1), TileW(), 0, TileW(), sh
     END IF
-    IF scene = 1 OR scene = 2 OR scene = 4 THEN
+    IF scene = 7 THEN TASKVIEW t(0), 0, INT(sh / 6), w, INT(sh * 2 / 3)
+    IF scene = 1 OR scene = 2 OR scene = 4 OR scene = 8 THEN
       TASKVIEW t(0), 0, 0, w, sh
     END IF
   END IF
@@ -75,8 +85,8 @@ REPeat tour
       ok = CONFIRM("Grand Tour", "Tiles still animating. Go on?")
     END IF
   END IF
-  IF scene = 7 THEN
-    Title w, h, "THE END", "free " + STR$(FREE(0)) + " largest " + STR$(FREE(1)), SYSINFO$(2)
+  IF scene = 9 THEN
+    Title w, h, "THE END", "free " + STR$(free0) + " -> " + STR$(FREE(0)) + " largest " + STR$(FREE(1)), SYSINFO$(2)
   END IF
   IF scene = holdScene THEN
     PAUSE 6000
@@ -109,6 +119,7 @@ REPeat tour
     IF t(i) > 0 THEN KILL t(i)
     t(i) = 0
   END FOR i
+  TRAP MUSIC STOP
   IF scene < 0 THEN scene = 0
   IF scene >= scenes THEN EXIT tour
 END REPeat tour

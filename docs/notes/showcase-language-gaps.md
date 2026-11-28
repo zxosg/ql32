@@ -34,3 +34,17 @@ Running log. Each entry: gap, workaround, cost, suggested change, priority (H/M/
 - Workaround: scene 7 (`gt-s07-files.bas`) does program file I/O and lists the shell commands as text. It cannot delete its `FFS:/gtdemo.txt`.
 - Suggested change: allow file commands in programs (or a `SHELL "cmd"` statement), with FORCE required since programs never prompt.
 - Priority: high. **Fixed** in #90 (file commands are program statements; FORCE required). A follow-up fixed program jobs that never resumed on device (scene 7 now uses real COPY/MOVE/DELETE/RMDIR, FFS: and SDC:).
+
+## 25. Reserved or shadowing names fail with unhelpful errors
+
+- Gap: `ti$` (reserved) and `ln`, `ps` (`ln` collides with the `LN` function) as variable names give "expected assignment or PRINT" or "function call must be used as a value"; `ABS` does not exist; `MUSIC TITLE$()`, `MUSIC LEN()`, `MUSIC POS()` cannot be used inside larger expressions.
+- Workaround: other variable names, `v * v` instead of `ABS`, MUSIC values assigned to variables first.
+- Cost: a few debug cycles on device (errors report the line number x10, e.g. "line 690" for line 69).
+- Suggested change: add `ABS`, allow MUSIC functions in expressions, report real line numbers and name the reserved word.
+- Priority: medium.
+
+## 26. Memory with music on the CYD
+
+- Gap: a full-stage 320x180 canvas plus music leaves largest block about 5K (`failedalloc=1`).
+- Workaround: the sound scene uses a 320x120 canvas (largest about 9K, free 46K during playback, `failedalloc=0`).
+- Suggested change: smaller internal music buffers or lazily freed canvases. Priority: medium.
