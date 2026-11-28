@@ -10,7 +10,7 @@ bh = INT(h / 3)
 t = 0
 FOR frame = 1 TO 100000
   t = t + 1
-  REM Even pixel shifts keep GCOPY on the byte-aligned fast path (4-bit windows).
+  REM 2, 4 and 6 px per frame give a fast scroll (odd shifts are fast too).
   GCOPY 2, 0, w - 2, bh, 0, 0, 0, 1
   GCOPY 4, bh, w - 4, bh, 0, bh, 0, 1
   GCOPY 6, bh * 2, w - 6, h - bh * 2, 0, bh * 2, 0, 1

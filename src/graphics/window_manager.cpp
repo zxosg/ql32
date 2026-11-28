@@ -670,6 +670,33 @@ void IndexedCanvas::copyRow(std::size_t from, std::size_t to, std::size_t count,
         }
         return;
     }
+    // 4-bit rows whose source and destination differ in nibble parity: build each destination
+    // byte from two source bytes. Reads stay ahead of writes, so forward overlap is safe.
+    if (depth_ == PixelDepth::Four && !aligned && (disjoint || forwardCopy)) {
+        auto source = from;
+        auto destination = to;
+        auto remaining = count;
+        if ((destination & 1u) != 0) {
+            writePixel(destination, combine(op, readPixel(destination), readPixel(source)));
+            ++source; ++destination; --remaining;
+        }
+        // Destination is now even and the source odd.
+        const auto bytes = remaining / 2;
+        auto* d = pixels + destination / 2;
+        const auto* s = pixels + source / 2;
+        for (std::size_t i = 0; i < bytes; ++i) {
+            const auto value = static_cast<std::uint8_t>((s[i] << 4u) | (s[i + 1] >> 4u));
+            if (op == CopyOp::Copy) d[i] = value;
+            else if (op == CopyOp::Or) d[i] |= value;
+            else if (op == CopyOp::Xor) d[i] ^= value;
+            else d[i] = static_cast<std::uint8_t>(d[i] & ~value);
+        }
+        source += bytes * 2;
+        destination += bytes * 2;
+        if (remaining & 1u)
+            writePixel(destination, combine(op, readPixel(destination), readPixel(source)));
+        return;
+    }
     // Unaligned nibbles/bits or overlapping row: snapshot the source row first.
     scratch.resize(count);
     const auto y = static_cast<std::uint32_t>(from / width_);

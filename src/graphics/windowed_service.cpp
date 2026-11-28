@@ -825,6 +825,20 @@ void WindowedService::resetUpdateState(SessionId session) {
 void WindowedService::update(SessionId session) {
     if (session == 0) throw std::invalid_argument("graphics session must be valid");
     if (skipPresentationRequest()) return;
+    if (offNeedsFull_ || offDirty_.width != 0) {
+        // Present only what changed since updates were switched off.
+        const bool full = offNeedsFull_;
+        const Rect dirty = offDirty_;
+        offNeedsFull_ = false;
+        offDirty_ = {};
+        const auto saved = updateMode_;
+        updateMode_ = UpdateMode::On;
+        if (full) present();
+        else presentRegion(dirty);
+        updateMode_ = saved;
+        return;
+    }
+    if (updateMode_ == UpdateMode::Off) return;
     if (coalescingEnabled() && presenter_ && presentationBatchDepth_ == 0) {
         Rect whole{0, 0, manager_.screenWidth(), manager_.screenHeight()};
         if (takeCoalescedRegion(whole)) presentRegionNow(whole);
@@ -1000,12 +1014,18 @@ bool WindowedService::tileWindows() {
 
 void WindowedService::present() {
     if (!presenter_) return;
+    if (updateMode_ == UpdateMode::Off) {
+        offNeedsFull_ = true;
+        return;
+    }
     if (presentationBatchDepth_ != 0) {
         presentationBatchNeedsFullFrame_ = true;
         presentationBatchDirty_ = {};
         return;
     }
     pendingDirty_ = {};
+    offDirty_ = {};
+    offNeedsFull_ = false;
     frame_.palette = palette_;
     const auto width = manager_.screenWidth();
     const auto height = manager_.screenHeight();
@@ -1030,10 +1050,13 @@ void WindowedService::present() {
 
 void WindowedService::presentRegion(Rect region) {
     if (!presenter_) return;
-    if (updateMode_ == UpdateMode::Off) return;
     region = intersect(region,
         {0, 0, manager_.screenWidth(), manager_.screenHeight()});
     if (region.width == 0 || region.height == 0) return;
+    if (updateMode_ == UpdateMode::Off) {
+        offDirty_ = unite(offDirty_, region);
+        return;
+    }
     if (presentationBatchDepth_ != 0) {
         if (!presentationBatchNeedsFullFrame_)
             presentationBatchDirty_ = unite(presentationBatchDirty_, region);
@@ -1162,7 +1185,6 @@ void WindowedService::discardPresentationBuffer() {
 
 void WindowedService::presentIfConfigured() {
     if (!presenter_) return;
-    if (updateMode_ == UpdateMode::Off) return;
     present();
 }
 

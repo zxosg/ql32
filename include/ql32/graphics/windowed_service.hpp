@@ -258,6 +258,9 @@ private:
     bool lastDisplayResizeDiscardedWindows_ = false;
     std::uint16_t rotationDegrees_ = 0;
     UpdateMode updateMode_ = UpdateMode::Auto;
+    // Changes made while GUPDATE is off; the next GUPDATE presents only these.
+    Rect offDirty_{};
+    bool offNeedsFull_ = false;
     std::uint32_t frameSkip_ = 0;
     std::uint32_t frameSkipRemaining_ = 0;
     RowLayer consoleLayer_;
