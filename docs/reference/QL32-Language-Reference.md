@@ -332,6 +332,8 @@ These QL/32-specific operations use session-owned devices and buffers `[HARDWARE
 | --- | --- | --- | --- |
 | `SIN` | `SIN(angle)` | Sine of an angle in radians. | `y = SIN(1.2)` |
 | `COS` | `COS(angle)` | Cosine of an angle in radians. | `x = COS(1.2)` |
+| `ABS` | `ABS(value)` | Absolute value of a finite number. Usable as a variable name when not followed by `(`. | `d = ABS(a - b)` |
+| `SGN` | `SGN(value)` | -1, 0 or 1 by the sign of a finite number. | `s = SGN(dx)` |
 | `INT` | `INT(value)` | Greatest integer less than or equal to a finite number. | `row% = INT(y)` |
 | `RND` | `RND()`; `RND(limit)`; `RND(low, high)` | Session-local pseudo-random value; upper bound is excluded except equal bounds return that value. | `x = RND(1, 10)` |
 

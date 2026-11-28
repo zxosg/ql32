@@ -1440,7 +1440,7 @@ element. Dimensioned arrays are session-owned and passed by reference.
 
 String: `LEN`, `LEFT$`, `RIGHT$`, `MID$`, `REPT$`, `CODE`, `ASC`, `CHR$`,
 `UPPER$`, `LOWER$`, `STR$`, `VAL`, `HEX$`, `BIN$`, `EVAL`, `EVAL$`, `LOC`.
-Numeric: `SIN`, `COS`, `SQRT`, `LN`, `EXP`, `ATAN`, `INT`, `RND`, `RGB`, `CPUFREQ`, `FREE`, and the 32-bit
+Numeric: `SIN`, `COS`, `SQRT`, `LN`, `EXP`, `ATAN`, `INT`, `ABS`, `SGN`, `RND`, `RGB`, `CPUFREQ`, `FREE`, and the 32-bit
 bit functions `BAND`, `BOR`, `BXOR`, `BNOT`, `ROL`, `ROR`, `SRA`, `SRL`, `SLA`,
 `SLL`. `RANDOMIZE seed` seeds `RND`. Errors: `ERR`, `ERR$(code)`, `ERRX$`.
 Tasks: `TASK`, `TASKRESULT`, `GETTASK`. System: `SYSINFO$(selector)`,
