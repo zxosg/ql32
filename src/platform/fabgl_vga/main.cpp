@@ -449,6 +449,38 @@ ql32::platform::olimex_vga::FixedDisplayModes displayModes;
 #else
 ql32::platform::fabgl_vga::DisplayModes displayModes(display, canvas);
 #endif
+
+// SYSINFO$(3) and CAPABILITY("display.width"/"display.height") must follow the
+// live mode: the retro build boots 400x300 and MODE switches it at run time.
+class LiveDisplaySystemInfo final : public ql32::runtime::SystemInfoService {
+public:
+    LiveDisplaySystemInfo(ql32::runtime::SystemInfoProfile profile,
+                          ql32::runtime::DisplayModeService& modes, std::int32_t depth)
+        : fixed_(std::move(profile)), modes_(modes), depth_(depth) {}
+
+    std::string value(ql32::runtime::SystemInfoSelector selector) const override {
+        if (selector != ql32::runtime::SystemInfoSelector::Display) return fixed_.value(selector);
+        const auto mode = modes_.currentDisplayMode();
+        return "fabgl-vga " + std::to_string(mode.width) + "x" + std::to_string(mode.height) +
+               " indexed" + std::to_string(depth_);
+    }
+    std::optional<bool> capability(std::string_view query) const override {
+        return fixed_.capability(query);
+    }
+    std::optional<std::int32_t> property(std::string_view query) const override {
+        const auto value = fixed_.property(query);
+        if (!value) return value;
+        const auto mode = modes_.currentDisplayMode();
+        if (query == "display.width") return static_cast<std::int32_t>(mode.width);
+        if (query == "display.height") return static_cast<std::int32_t>(mode.height);
+        return value;
+    }
+
+private:
+    ql32::runtime::StaticSystemInfoService fixed_;
+    ql32::runtime::DisplayModeService& modes_;
+    std::int32_t depth_;
+};
 VgaConsole screenConsole;
 fabgl::PS2Controller ps2;
 std::shared_ptr<ql32::graphics::WindowedService> graphics;
@@ -2048,7 +2080,7 @@ void setup() {
 #else
                           "lilygo_vga32",
 #endif
-                          "fabgl-vga 320x200 indexed3", "ps2", "sd",
+                          "", "ps2", "sd",
                           "vga,ps2,sd,network"};
 #if defined(QL32_OLIMEX_USE_SPIFFS)
         profile.values[5] = "ffs,sd";
@@ -2085,10 +2117,15 @@ void setup() {
                                 {"gpio", true}, {"adc", true}, {"timer", true},
                                 {"touch", false}, {"buttons", false},
                                 {"usb-hid", false}};
+#if defined(QL32_OLIMEX_DMA_DISPLAY)
+        constexpr std::int32_t kDisplayDepth = 4;
+#else
+        constexpr std::int32_t kDisplayDepth = 3;
+#endif
         profile.properties = {{"display.width", 320}, {"display.height", 200},
-                              {"display.depth", 3}};
-        services.systemInfo = std::make_shared<ql32::runtime::StaticSystemInfoService>(
-            std::move(profile));
+                              {"display.depth", kDisplayDepth}};
+        services.systemInfo = std::make_shared<LiveDisplaySystemInfo>(
+            std::move(profile), displayModes, kDisplayDepth);
     }
 #if defined(QL32_OLIMEX_USE_SPIFFS) && defined(QL32_BOARD_OLIMEX_ESP32_SBC_FABGL)
     services.storage = std::shared_ptr<ql32::runtime::StorageService>(
