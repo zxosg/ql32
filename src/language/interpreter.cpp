@@ -1861,18 +1861,20 @@ private:
     }
     void blockDim() {
         const Token keyword = advance();
-        if (!check(Kind::Identifier)) nameError("expected array name after DIM");
-        const Token name = advance();
-        rejectKeyConstantName(name);
-        if (constants_.find(name.text) != constants_.end())
-            error(name, "cannot dimension a constant");
-        if (arrays_.find(name.text) != arrays_.end()) error(name, "array is already dimensioned");
-        const std::size_t rank = callArguments();
-        if (rank == 0) error(name, "array needs at least one dimension");
-        arrays_[name.text] = rank;
-        Instruction instruction{Op::DimArray, 0.0, std::string(name.text), keyword.line, keyword.column()};
-        instruction.rank = rank;
-        code_.push_back(std::move(instruction));
+        do {
+            if (!check(Kind::Identifier)) nameError("expected array name after DIM");
+            const Token name = advance();
+            rejectKeyConstantName(name);
+            if (constants_.find(name.text) != constants_.end())
+                error(name, "cannot dimension a constant");
+            if (arrays_.find(name.text) != arrays_.end()) error(name, "array is already dimensioned");
+            const std::size_t rank = callArguments();
+            if (rank == 0) error(name, "array needs at least one dimension");
+            arrays_[name.text] = rank;
+            Instruction instruction{Op::DimArray, 0.0, std::string(name.text), keyword.line, keyword.column()};
+            instruction.rank = rank;
+            code_.push_back(std::move(instruction));
+        } while (match(Kind::Comma));
     }
     void selectArm() {
         while (!check(Kind::End) && !check(Kind::EndKeyword) && !check(Kind::Equal) &&

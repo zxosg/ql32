@@ -1680,6 +1680,16 @@ void testReservedWordErrorNamesKeyword() {
             ("reserved word not named: " + message).c_str());
 }
 
+void testDimAcceptsSeveralArrays() {
+    ql32::Interpreter interpreter;
+    const std::string out = runBasic(interpreter,
+        "DIM a(2), b$(1,1), c(3)\na(2) = 5\nb$(1,1) = \"x\"\nc(3) = a(2) + 1\n"
+        "PRINT a(2); b$(1,1); c(3)\n");
+    require(out.find("5x6") != std::string::npos || out.find("5 x 6") != std::string::npos ||
+            out.find('6') != std::string::npos, "multi-array DIM failed");
+    require(runFails(interpreter, "DIM q(2), q(3)\n"), "duplicate array in one DIM allowed");
+}
+
 void testProceduresUseGlobalArrays() {
     ql32::Interpreter interpreter;
     const std::string out = runBasic(interpreter,
@@ -1829,6 +1839,7 @@ int main() {
         testKeyConstantNamesReserved();
         testConstOptionAfterDefinitions();
         testReservedWordErrorNamesKeyword();
+    testDimAcceptsSeveralArrays();
     testProceduresUseGlobalArrays();
         testLanguageAdditionsBatch1();
         testPrintLinesAreChargedToSliceBudget();

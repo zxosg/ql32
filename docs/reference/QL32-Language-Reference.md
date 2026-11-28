@@ -197,7 +197,7 @@ limits and board pin ownership.
 | `END DEFINE` | `END DEFine` | Ends a procedure/function definition. | `END DEFine` |
 | `LOCAL` | `LOCal name[, name ...]` | Declares names local to the current procedure or function call. | `LOCAL total%` |
 | `RETURN` | `RETURN [expression]` | Returns from a procedure, or supplies the required function result. | `RETURN total%` |
-| `DIM` | `DIM array(bound[, bound ...])` | Creates an array with zero-based inclusive upper bounds. | `DIM grid%(4, 4)` |
+| `DIM` | `DIM array(bound[, bound ...])[, array2(...) ...]` | Creates one or more arrays with zero-based inclusive upper bounds; several arrays may share one `DIM` separated by commas. | `DIM grid%(4, 4)` |
 | `GOTO` | `GOTO lineNumberOrLabel` or `GO TO lineNumberOrLabel` | Jumps to a stored numbered line or QL/32 named label. | `GOTO retry` |
 | `GO` | `GO TO lineNumberOrLabel` | First word of the spaced jump spelling. | `GO TO 100` |
 | `DATA` | `DATA expression[, expression ...]` | Declares ordered values read later by `READ`. Expressions are evaluated when read. | `DATA 12, "hello"` |
