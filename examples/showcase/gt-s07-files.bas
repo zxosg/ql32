@@ -1,4 +1,4 @@
-REM Scene 7: file I/O from a program. COPY/MOVE/DELETE/RMDIR are shell-only, so they are listed, not run.
+REM Scene 7: file commands in a sandbox, cleaned up at the end. SDC: steps run only when CAPABILITY("sdc") is true.
 INCLUDE "gt-layout.bas"
 WINDOW 0, 0, DispW(), StageH()
 GUPDATE 0
@@ -11,22 +11,49 @@ DEFine PROCedure Say(row, c, msg$)
   GUPDATE
   PAUSE 40
 END DEFine Say
-Say 0, 7, "FILES: program I/O"
-f = OPEN("FFS:/gtdemo.txt", "WRITE")
-WRITE f, "line one"
-WRITE f, "line two"
-CLOSE f
-Say 1, 7, "wrote FFS:/gtdemo.txt"
-f = OPEN("FFS:/gtdemo.txt", "READ")
-n = 0
-REPeat rd
-  IF EOF(f) THEN EXIT rd
-  l$ = READ$(f)
-  n = n + 1
-  Say 1 + n, 6, "read: " + l$
-END REPeat rd
-CLOSE f
-Say 5, 5, "Shell commands (type at the prompt):"
-Say 6, 3, "COPY a* TO dir/  MOVE a TO b"
-Say 7, 3, "DELETE w* FORCE  RMDIR d FORCE"
+DEFine PROCedure Put(name$, body$)
+  f = OPEN(name$, "WRITE")
+  WRITE f, body$
+  CLOSE f
+END DEFine Put
+r = 0
+Say r, 7, "FILES: sandbox FFS:/gtdemo"
+r = r + 1
+Put "FFS:/gtdemo/a1.txt", "alpha one"
+Put "FFS:/gtdemo/a2.txt", "alpha two"
+Put "FFS:/gtdemo/b1.txt", "bravo one"
+Say r, 7, "wrote a1 a2 b1"
+r = r + 1
+COPY "FFS:/gtdemo/a*.txt" TO "FFS:/gtdemo/copy/"
+Say r, 6, "COPY a*.txt TO copy/"
+r = r + 1
+TRAP COPY "FFS:/gtdemo/a1.txt" TO "FFS:/gtdemo/copy/a1.txt"
+Say r, 2, "again, no FORCE: err " + STR$(ERR)
+r = r + 1
+COPY "FFS:/gtdemo/a1.txt" TO "FFS:/gtdemo/copy/a1.txt" FORCE
+Say r, 6, "COPY ... FORCE overwrites"
+r = r + 1
+MOVE "FFS:/gtdemo/b1.txt" TO "FFS:/gtdemo/copy/"
+Say r, 6, "MOVE b1.txt TO copy/"
+r = r + 1
+IF CAPABILITY("sdc") = 1 THEN
+  MKDIR "SDC:/gtdemo"
+  COPY "FFS:/gtdemo/copy/*.txt" TO "SDC:/gtdemo/" FORCE
+  Say r, 6, "COPY FFS: TO SDC: (3 files)"
+  r = r + 1
+  MOVE "SDC:/gtdemo/b1.txt" TO "FFS:/gtdemo/" FORCE
+  Say r, 6, "MOVE SDC: TO FFS:"
+  r = r + 1
+  RMDIR "SDC:/gtdemo" FORCE
+  Say r, 6, "RMDIR SDC:/gtdemo FORCE"
+  r = r + 1
+ELSE
+  Say r, 3, "no SD card: SDC: steps skipped"
+  r = r + 1
+END IF
+DELETE "FFS:/gtdemo/copy/a*.txt" FORCE
+Say r, 6, "DELETE wildcard FORCE"
+r = r + 1
+RMDIR "FFS:/gtdemo" FORCE
+Say r, 5, "RMDIR FORCE: sandbox clean"
 PAUSE 100000
