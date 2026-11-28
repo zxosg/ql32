@@ -540,6 +540,9 @@ InstructionSequence compileSource(const std::string& source,
                                   const runtime::MemoryService* memory = nullptr);
 InstructionSequence compileExpression(const std::string& source,
                                       const InstructionSequence& enclosing);
-std::string expandIncludes(const std::string& source, runtime::StorageService* storage);
+// sourcePath, when known, is the file the source came from; relative includes
+// then resolve on its device and directory.
+std::string expandIncludes(const std::string& source, runtime::StorageService* storage,
+                           const std::string& sourcePath = {});
 
 } // namespace ql32::detail

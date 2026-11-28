@@ -626,7 +626,8 @@ ExecutionStatus Interpreter::executeSlice(const std::string& source, std::ostrea
         execution_ = std::make_unique<detail::VMExecutionState>();
         execution_->interactiveSubmission = interactiveCommandExecution_;
         if (mayContainInclude(source)) {
-            const std::string expanded = detail::expandIncludes(source, storage_.get());
+            const std::string expanded = detail::expandIncludes(source, storage_.get(),
+                                                                    source_path_);
             execution_->code = detail::compileSource(expanded, memory_.get());
         } else {
             // Compile ordinary programs directly from their source. Avoid

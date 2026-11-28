@@ -68,9 +68,21 @@ an included body) but never executable code; a definition compiled before a
 `CONST` does not see that constant.
 Included files may contain more preamble includes and BASIC procedure/function
 definitions. Those definitions are textually inserted into the including
-module and can be called like local definitions. Includes resolve relative to
-the containing file; the initial source resolves from the configured storage
-root. Absolute paths and paths that escape that root are rejected.
+module and can be called like local definitions. QL/32-specific path rules
+(SMSQ/E has no `INCLUDE` directive):
+
+- A relative path resolves against the directory and drive of the containing
+  file. The initial source's file is the one given to `TASK`, or the last
+  `LOAD`ed file when the program is run with `RUN`; `FFS:/showcase.bas` that
+  includes `"gt-layout.bas"` reads `FFS:/gt-layout.bas`, and `SDC:` likewise.
+- A path with a drive prefix (`"FFS:/lib/x.bas"`, `"SDC:/x.bas"`; the drive name
+  is case-insensitive) names that drive explicitly, whatever the containing file's
+  drive.
+- `..` never leaves the drive root; such paths are rejected, as are paths that
+  start with `/` or `\` but name no drive.
+- A source with no known file (typed lines, or a bare `RUN` of a program that was
+  not loaded) has no drive, so relative paths resolve on the platform's default
+  storage drive. `CD` does not affect `INCLUDE`.
 
 Expansion is recursive, rejects cycles, limits nesting to 16 files and
 expanded source to 64 KiB, and uses the platform storage service. A numbered

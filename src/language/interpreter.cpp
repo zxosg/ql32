@@ -3272,17 +3272,43 @@ bool isSourceComment(const std::string& line) {
            std::toupper(static_cast<unsigned char>(trimmed[2])) == 'M';
 }
 
-std::string normalizeIncludePath(const std::string& path, const std::string& parent) {
-    if (path.empty() || path.front() == '/' || path.front() == '\\' ||
-        path.find(':') != std::string::npos)
-        throw std::runtime_error("INCLUDE path must be relative to the storage root");
-    std::string combined = parent.empty() ? path : parent + "/" + path;
-    std::replace(combined.begin(), combined.end(), '\\', '/');
+// Resolves an INCLUDE path. Relative paths follow the including file's device
+// and directory; "DEV:/path" names a device explicitly. '..' never leaves the
+// device root. With no device anywhere the result carries none, so storage
+// uses its default device. QL/32-specific; SMSQ/E has no INCLUDE directive.
+std::string normalizeIncludePath(const std::string& path, const std::string& parent,
+                                 bool rooted = false) {
+    if (path.empty()) throw std::runtime_error("INCLUDE path is empty");
+    std::string drive;
+    std::string rest;
+    const std::size_t pathColon = path.find(':');
+    if (pathColon != std::string::npos) {
+        if (pathColon == 0)
+            throw std::runtime_error("INCLUDE device name is empty");
+        drive = path.substr(0, pathColon + 1);
+        for (char& c : drive) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        rest = path.substr(pathColon + 1);
+    } else if (path.front() == '/' || path.front() == '\\') {
+        if (!rooted)
+            throw std::runtime_error(
+                "INCLUDE path must be relative or start with a device name such as FFS:/");
+        rest = path;
+    } else {
+        const std::size_t parentColon = parent.find(':');
+        if (parentColon != std::string::npos) {
+            drive = parent.substr(0, parentColon + 1);
+            rest = parent.substr(parentColon + 1);
+        } else {
+            rest = parent;
+        }
+        rest += "/" + path;
+    }
+    std::replace(rest.begin(), rest.end(), '\\', '/');
     std::vector<std::string> components;
     std::size_t start = 0;
-    while (start <= combined.size()) {
-        const std::size_t separator = combined.find('/', start);
-        const std::string component = combined.substr(start,
+    while (start <= rest.size()) {
+        const std::size_t separator = rest.find('/', start);
+        const std::string component = rest.substr(start,
             separator == std::string::npos ? std::string::npos : separator - start);
         if (!component.empty() && component != ".") {
             if (component == "..") {
@@ -3297,12 +3323,24 @@ std::string normalizeIncludePath(const std::string& path, const std::string& par
         start = separator + 1;
     }
     if (components.empty()) throw std::runtime_error("INCLUDE path is empty");
-    std::string normalized;
+    std::string normalized = drive;
+    if (!drive.empty()) normalized.push_back('/');
+    bool first = true;
     for (const auto& component : components) {
-        if (!normalized.empty()) normalized.push_back('/');
+        if (!first) normalized.push_back('/');
         normalized += component;
+        first = false;
     }
     return normalized;
+}
+
+std::string includeParentOf(const std::string& normalizedPath) {
+    const std::size_t slash = normalizedPath.find_last_of('/');
+    if (slash == std::string::npos) {
+        const std::size_t colon = normalizedPath.find(':');
+        return colon == std::string::npos ? std::string{} : normalizedPath.substr(0, colon + 1);
+    }
+    return normalizedPath.substr(0, slash);
 }
 
 std::optional<std::string> includePathFromLine(const std::string& sourceLine,
@@ -3407,9 +3445,7 @@ std::string expandIncludesRecursive(const std::string& source,
                 throw runtime::ServiceError(error.code(), "INCLUDE \"" + normalizedPath +
                                             "\": " + error.what());
             }
-            const std::size_t slash = normalizedPath.find_last_of('/');
-            const std::string includedParent = slash == std::string::npos ? std::string{} :
-                                               normalizedPath.substr(0, slash);
+            const std::string includedParent = includeParentOf(normalizedPath);
             activePaths.push_back(normalizedPath);
             const std::string included = expandIncludesRecursive(contents, storage,
                 includedParent, activePaths, depth + 1, expandedBytes);
@@ -4395,10 +4431,17 @@ detail::InstructionSequence detail::compileExpression(
 }
 
 std::string detail::expandIncludes(const std::string& source,
-                                   runtime::StorageService* storage) {
+                                   runtime::StorageService* storage,
+                                   const std::string& sourcePath) {
     std::vector<std::string> activePaths;
+    std::string parent;
+    if (!sourcePath.empty()) {
+        const std::string normalized = normalizeIncludePath(sourcePath, {}, true);
+        activePaths.push_back(normalized);
+        parent = includeParentOf(normalized);
+    }
     std::size_t expandedBytes = 0;
-    return expandIncludesRecursive(source, storage, {}, activePaths, 0, expandedBytes);
+    return expandIncludesRecursive(source, storage, parent, activePaths, 0, expandedBytes);
 }
 
 void Interpreter::executeInteractive(const std::string& source, std::ostream& output) {
@@ -5055,6 +5098,7 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
         } else if (word == "NEW") {
             discardProgramSpill();
             program_.clear();
+            source_path_.clear();
             lastEditedLine_.reset();
             clear();
         } else if (word == "RUN") {
@@ -5117,6 +5161,7 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
             std::string().swap(contents);
             discardProgramSpill();
             program_.swap(candidate);
+            source_path_ = path;
             stoppedExecution_.reset();
             lastEditedLine_.reset();
             clear();

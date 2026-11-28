@@ -56,7 +56,9 @@ physical-board behavior has been verified. See the driver matrix below.
 - The compiler checks the whole module and verifies its bytecode before
   execution. A lexical, syntax, or compile-time semantic failure does not run
   part of the module.
-- `INCLUDE` expands relative BASIC source files before compilation. Includes
+- `INCLUDE` expands BASIC source files before compilation. Relative paths follow
+  the including file's drive and directory (`FFS:/main.bas` includes
+  `FFS:/x.bas`); `"SDC:/x.bas"` names a drive explicitly. Includes
   and module declarations belong at the start of the source, before executable
   statements and definitions.
 - A program runs in a session. Variables, random state, channels, hardware

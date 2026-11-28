@@ -118,6 +118,8 @@ public:
     bool debugRemoveWatch(const std::string& expression);
     runtime::SessionId graphicsSessionId() const noexcept { return session_id_; }
     std::string takePendingRunSource() noexcept;
+    // File the program came from; relative INCLUDEs resolve against its device and directory.
+    void setSourcePath(std::string path) { source_path_ = std::move(path); }
     // Parks the editable program in a verified recovery file while a program
     // runs; it is restored on the next edit/LIST/SAVE/RUN. Keeps the RAM copy
     // when the policy is off or any step fails. Returns true when spilled.
@@ -179,6 +181,7 @@ private:
     std::size_t output_column_ = 0;
     runtime::ChannelId default_output_channel_ = 1;
     std::string current_directory_;
+    std::string source_path_;
     std::string normalizeStoragePath(const std::string& inputPath) const;
     std::string directoryListing(const std::string& rawPath, bool catalog);
     // Program form of the file commands; returns true when finished, false to retry.

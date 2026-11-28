@@ -1,5 +1,6 @@
 #include "ql32/interpreter.hpp"
 #include "ql32/platform/linux/directory_storage.hpp"
+#include "ql32/vm/scheduler.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -9,6 +10,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -31,6 +33,23 @@ public:
     }
 
     std::filesystem::path root;
+};
+
+// Two devices under one temp tree: FFS:/ -> ffs/, SDC:/ -> sdc/, and a path
+// with no device lands on the default device (sdc/), as on a board with a card.
+class TwoDeviceStorage : public ql32::platform::linux_host::DirectoryStorage {
+public:
+    using DirectoryStorage::DirectoryStorage;
+    std::string readText(const std::string& path) override {
+        requested.push_back(path);
+        return DirectoryStorage::readText(map(path));
+    }
+    static std::string map(const std::string& path) {
+        if (path.rfind("FFS:/", 0) == 0) return "ffs/" + path.substr(5);
+        if (path.rfind("SDC:/", 0) == 0) return "sdc/" + path.substr(5);
+        return "sdc/" + path;
+    }
+    std::vector<std::string> requested;
 };
 
 void require(bool condition, const char* message) {
@@ -144,6 +163,118 @@ void testIncludeSafetyAndPlacement() {
     require(traversalRejected, "include path traversal was not rejected");
 }
 
+
+std::string runOnDevices(TempTree& files, const std::string& sourcePath,
+                         const std::string& program, std::string* error = nullptr,
+                         std::vector<std::string>* requested = nullptr) {
+    auto storage = std::make_shared<TwoDeviceStorage>(files.root);
+    ql32::Interpreter interpreter(storage);
+    interpreter.setSourcePath(sourcePath);
+    std::ostringstream output;
+    try {
+        interpreter.executeResumable(program, output);
+    } catch (const std::runtime_error& failure) {
+        if (!error) throw;
+        *error = failure.what();
+    }
+    if (requested) *requested = storage->requested;
+    return output.str();
+}
+
+void testIncludeFollowsIncludingFileDevice() {
+    TempTree files;
+    files.write("ffs/lib/a.bas", "INCLUDE \"b.bas\"\nDEFine FuNction A\n RETurn B() + 1\nEND DEFine A\n");
+    files.write("ffs/lib/b.bas", "DEFine FuNction B\n RETurn 10\nEND DEFine B\n");
+    files.write("sdc/lib/a.bas", "DEFine FuNction A\n RETurn 999\nEND DEFine A\n");
+    std::vector<std::string> requested;
+    require(runOnDevices(files, "FFS:/main.bas",
+                         "INCLUDE \"lib/a.bas\"\nPRINT A()\n", nullptr, &requested) == "11\n",
+            "FFS: program did not include from FFS:");
+    require(requested.size() == 2 && requested[0] == "FFS:/lib/a.bas" &&
+            requested[1] == "FFS:/lib/b.bas", "nested include left the including file's device");
+
+    files.write("sdc/lib/b.bas", "DEFine FuNction B\n RETurn 20\nEND DEFine B\n");
+    files.write("sdc/lib/a.bas", "INCLUDE \"b.bas\"\nDEFine FuNction A\n RETurn B() + 1\nEND DEFine A\n");
+    require(runOnDevices(files, "SDC:/main.bas", "INCLUDE \"lib/a.bas\"\nPRINT A()\n") == "21\n",
+            "SDC: program did not include from SDC:");
+}
+
+void testIncludeDefaultDeviceUnchanged() {
+    TempTree files;
+    files.write("sdc/lib/a.bas", "DEFine FuNction A\n RETurn 7\nEND DEFine A\n");
+    std::vector<std::string> requested;
+    require(runOnDevices(files, "", "INCLUDE \"lib/a.bas\"\nPRINT A()\n", nullptr, &requested) == "7\n",
+            "include without a source path changed behavior");
+    require(requested.size() == 1 && requested[0] == "lib/a.bas",
+            "include without a source path gained a device prefix");
+    requested.clear();
+    require(runOnDevices(files, "main.bas", "INCLUDE \"lib/a.bas\"\nPRINT A()\n", nullptr,
+                         &requested) == "7\n" && requested[0] == "lib/a.bas",
+            "default-device program include changed behavior");
+}
+
+void testIncludeExplicitDevicePath() {
+    TempTree files;
+    files.write("sdc/x.bas", "DEFine FuNction X\n RETurn 5\nEND DEFine X\n");
+    files.write("ffs/y.bas", "INCLUDE \"x.bas\"\nDEFine FuNction Y\n RETurn X() * 2\nEND DEFine Y\n");
+    // y.bas includes x.bas relative to FFS:, which does not exist there.
+    std::string error;
+    runOnDevices(files, "FFS:/main.bas", "INCLUDE \"y.bas\"\nPRINT Y()\n", &error);
+    require(!error.empty(), "relative include did not stay on FFS:");
+    files.write("ffs/y.bas", "INCLUDE \"sdc:/x.bas\"\nDEFine FuNction Y\n RETurn X() * 2\nEND DEFine Y\n");
+    require(runOnDevices(files, "FFS:/main.bas", "INCLUDE \"y.bas\"\nPRINT Y()\n") == "10\n",
+            "device-prefixed include (lower-case device) failed");
+    require(runOnDevices(files, "", "INCLUDE \"FFS:/y.bas\"\nPRINT Y()\n") == "10\n",
+            "device-prefixed include from a source without a path failed");
+}
+
+void testIncludeCannotEscapeDeviceRoot() {
+    TempTree files;
+    files.write("sdc/outside.bas", "PRINT 1\n");
+    files.write("ffs/lib/up.bas", "INCLUDE \"../../outside.bas\"\n");
+    std::string error;
+    runOnDevices(files, "FFS:/main.bas", "INCLUDE \"../outside.bas\"\n", &error);
+    require(error.find("escapes the storage root") != std::string::npos,
+            ".. escaped the including file's device root");
+    error.clear();
+    runOnDevices(files, "FFS:/main.bas", "INCLUDE \"lib/up.bas\"\n", &error);
+    require(error.find("escapes the storage root") != std::string::npos,
+            "nested .. escaped the device root");
+    error.clear();
+    runOnDevices(files, "", "INCLUDE \"FFS:/../outside.bas\"\n", &error);
+    require(error.find("escapes the storage root") != std::string::npos,
+            "device-prefixed .. escaped the device root");
+    error.clear();
+    runOnDevices(files, "FFS:/main.bas", "INCLUDE \"/lib/up.bas\"\n", &error);
+    require(error.find("relative or start with a device name") != std::string::npos,
+            "rooted include without a device was accepted");
+}
+
+void testLoadedProgramIncludesFromItsDevice() {
+    TempTree files;
+    files.write("ffs/prog.bas", "INCLUDE \"inc.bas\"\nPRINT Five\n");
+    files.write("ffs/inc.bas", "CONST Five = 5\n");
+    auto storage = std::make_shared<TwoDeviceStorage>(files.root);
+    ql32::Interpreter interpreter(storage);
+    std::ostringstream output;
+    interpreter.executeInteractive("LOAD \"FFS:/prog.bas\"\nRUN\n", output);
+    require(output.str() == "5\n", "LOAD then RUN did not include from the loaded file's device");
+}
+
+void testScheduledTaskIncludesFromItsDevice() {
+    TempTree files;
+    files.write("ffs/tour.bas", "INCLUDE \"inc.bas\"\nPRINT Six\n");
+    files.write("ffs/inc.bas", "CONST Six = 6\n");
+    auto storage = std::make_shared<TwoDeviceStorage>(files.root);
+    ql32::vm::Services services;
+    services.storage = storage;
+    ql32::vm::SessionScheduler scheduler(std::move(services), 4096);
+    std::ostringstream output;
+    scheduler.launchWorker(storage->readText("FFS:/tour.bas"), output, "FFS:/tour.bas");
+    for (int i = 0; i < 100 && scheduler.tick(); ++i) {}
+    require(output.str() == "6\n", "TASK of an FFS: program did not include from FFS:");
+}
+
 } // namespace
 
 int main() {
@@ -153,6 +284,12 @@ int main() {
         testDialogFlagsAreAvailableFromQl32Include();
         testSystemInfoConstantsAreAvailableFromQl32Include();
         testIncludeSafetyAndPlacement();
+        testIncludeFollowsIncludingFileDevice();
+        testIncludeDefaultDeviceUnchanged();
+        testIncludeExplicitDevicePath();
+        testIncludeCannotEscapeDeviceRoot();
+        testLoadedProgramIncludesFromItsDevice();
+        testScheduledTaskIncludesFromItsDevice();
     } catch (const std::exception& error) {
         std::cerr << "include test failed: " << error.what() << '\n';
         return 1;
