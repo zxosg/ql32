@@ -356,6 +356,27 @@ ColorIndex WindowedService::inkColor(SessionId session, ChannelId channel) {
     return canvas(session, channel).ink();
 }
 
+ColorIndex WindowedService::paperColor(SessionId session, ChannelId channel) {
+    return canvas(session, channel).paper();
+}
+
+void WindowedService::applyChannelDefaults(SessionId session, bool allSessions,
+                                           ColorIndex ink, ColorIndex paper) {
+    std::vector<SurfaceKey> keys;
+    for (const auto& entry : sessionWindows_)
+        if (allSessions || entry.first.session == session) keys.push_back(entry.first);
+    for (const auto& key : keys) {
+        auto& target = canvas(key.session, key.channel);
+        target.setInk(ink);
+        target.setPaper(paper);
+        target.setOverMode(OverMode::Set);
+        textFonts_.erase(key);
+        graphicsFonts_.erase(key);
+        if (key.channel == 0 && consoleColorsCallback_)
+            consoleColorsCallback_(ink, paper);
+    }
+}
+
 void WindowedService::drawIndexedRow(SessionId session, ChannelId channel,
                                      Point topLeft, const std::uint8_t* pixels,
                                      std::size_t count,

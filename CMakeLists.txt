@@ -34,6 +34,7 @@ add_library(ql32_portable
   src/language/bump_region.cpp
   src/graphics/bitmap.cpp
   src/graphics/font.cpp
+  src/graphics/display_defaults.cpp
   src/graphics/window_manager.cpp
   src/graphics/windowed_service.cpp
   src/runtime/directory.cpp

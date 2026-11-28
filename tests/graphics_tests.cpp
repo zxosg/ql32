@@ -1,5 +1,8 @@
 #include "ql32/interpreter.hpp"
 #include "ql32/graphics/windowed_service.hpp"
+#include "ql32/graphics/display_defaults.hpp"
+#include "ql32/platform/linux/directory_storage.hpp"
+#include <filesystem>
 #include "ql32/ui/service.hpp"
 
 #include <algorithm>
@@ -2951,6 +2954,116 @@ void testBrightnessCommandAndQuery() {
     require(unavailable, "BRIGHTNESS on a fixed backlight should fail gracefully");
 }
 
+
+// Maps the FFS: device onto a temporary directory.
+class FfsDirectoryStorage final : public ql32::platform::linux_host::DirectoryStorage {
+public:
+    using DirectoryStorage::DirectoryStorage;
+    std::string readText(const std::string& path) override { return DirectoryStorage::readText(strip(path)); }
+    void writeText(const std::string& path, const std::string& text) override {
+        DirectoryStorage::writeText(strip(path), text);
+    }
+    bool exists(const std::string& path) override { return DirectoryStorage::exists(strip(path)); }
+    std::uintmax_t size(const std::string& path) override { return DirectoryStorage::size(strip(path)); }
+private:
+    static std::string strip(const std::string& path) {
+        return path.rfind("FFS:", 0) == 0 ? path.substr(4) : path;
+    }
+};
+
+void testDisplayDefaultsParser() {
+    using ql32::graphics::parseDisplayDefaults;
+    auto good = parseDisplayDefaults("' comment\nink 2 ; trailing\nPAPER 1\nBRIGHTNESS 90\nPALETTE 3 #102030\n");
+    require(good.rejected == 0 && good.values.ink == 2 && good.values.paper == 1 &&
+            good.values.brightness == 90 && good.values.palette[3].green == 0x20,
+            "valid defaults not parsed");
+    require(good.values.palette[1].blue == 255, "unnamed palette entries must stay factory");
+    auto bad = parseDisplayDefaults("INK 99\nFONT x\nPALETTE 1 12\nBRIGHTNESS 300\nPAPER 4\n");
+    require(bad.rejected == 4 && bad.firstError.rfind("line 1:", 0) == 0 && bad.values.paper == 4,
+            "bad lines must be skipped and counted");
+    auto same = parseDisplayDefaults("INK 3\nPAPER 3\n");
+    require(same.rejected == 1 && same.values.ink == 7 && same.values.paper == 0,
+            "INK equal to PAPER must fall back to factory colours");
+    auto huge = parseDisplayDefaults(std::string(3000, '\n') + "INK 1\n");
+    require(huge.rejected == 1 && huge.values.ink == 7, "oversize file must be ignored");
+    const auto round = parseDisplayDefaults(ql32::graphics::formatDisplayDefaults(good.values));
+    require(round.rejected == 0 && round.values.palette[3].blue == 0x30 && round.values.ink == 2,
+            "formatted defaults must parse back");
+}
+
+void testDefaultsCommand() {
+    const auto root = std::filesystem::temp_directory_path() /
+        ("ql32-defaults-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(root);
+    try {
+        auto storage = std::make_shared<FfsDirectoryStorage>(root);
+        auto presenter = std::make_shared<DimmablePresenter>();
+        auto graphics = std::make_shared<ql32::graphics::WindowedService>(32, 24, presenter);
+        auto tasks = std::make_shared<SupervisorTaskControl>();
+        ql32::Interpreter interpreter(storage, {}, {}, graphics, {}, {}, tasks, 9);
+        const auto session = interpreter.graphicsSessionId();
+        std::ostringstream out;
+        const auto run = [&](const char* source) { interpreter.executeResumable(source, out); };
+        const auto fails = [&](const char* source, const char* text) {
+            try { run(source); } catch (const std::runtime_error& error) {
+                return std::string(error.what()).find(text) != std::string::npos;
+            }
+            return false;
+        };
+
+        run("INK 3\nPAPER 5\nPALETTE 1,RGB(255,255,255)\nBRIGHTNESS 40\nDEFAULTS\n");
+        require(graphics->inkColor(session, 1) == 7 && graphics->paperColor(session, 1) == 0,
+                "DEFAULTS must restore factory ink/paper without a file");
+        require(graphics->paletteColor(session, 1).red == 255 && presenter->level == 40,
+                "plain DEFAULTS must leave the display-wide palette and brightness alone");
+        run("DEFAULTS ALL\n");
+        require(graphics->paletteColor(session, 1).red == 0 && presenter->level == 255,
+                "DEFAULTS ALL must restore palette and brightness");
+
+        storage->writeText("FFS:ql32.cfg", "INK 2\nPAPER 1\nBRIGHTNESS 80\nPALETTE 1 00FF00\nBOGUS 1\n");
+        run("INK 6\nDEFAULTS\n");
+        require(graphics->inkColor(session, 1) == 2 && graphics->paperColor(session, 1) == 1,
+                "DEFAULTS must apply the user file and skip bad lines");
+        run("DEFAULTS ALL\n");
+        require(graphics->paletteColor(session, 1).green == 255 && presenter->level == 80,
+                "DEFAULTS ALL must apply user palette and brightness");
+        run("DEFAULTS FACTORY ALL\n");
+        require(graphics->inkColor(session, 1) == 7 && graphics->paletteColor(session, 1).green == 0 &&
+                presenter->level == 255, "FACTORY must ignore the user file");
+        require(fails("DEFAULTS LOAD\n", "1 entries rejected"), "LOAD must report rejected entries");
+        require(graphics->inkColor(session, 1) == 2 && presenter->level == 80,
+                "LOAD must still apply the valid entries");
+
+        run("INK 4\nPAPER 6\nPALETTE 2,RGB(1,2,3)\nBRIGHTNESS 33\nDEFAULTS SAVE \"FFS:saved.cfg\"\n"
+            "DEFAULTS FACTORY ALL\nDEFAULTS LOAD \"FFS:saved.cfg\"\n");
+        require(graphics->inkColor(session, 1) == 4 && graphics->paperColor(session, 1) == 6 &&
+                graphics->paletteColor(session, 2).blue == 3 && presenter->level == 33,
+                "SAVE then LOAD must round-trip");
+        require(fails("DEFAULTS LOAD \"FFS:missing.cfg\"\n", ""), "LOAD of a missing file must fail");
+        require(fails("DEFAULTS BOGUS\n", ""), "unknown DEFAULTS word must fail");
+        require(fails("DEFAULTS ALL \"x\"\n", "path is only valid"), "path with ALL must be rejected");
+
+        auto plain = std::make_shared<SupervisorTaskControl>(false);
+        ql32::Interpreter worker(storage, {}, {}, graphics, {}, {}, plain, 9);
+        std::ostringstream workerOut;
+        worker.executeResumable("DEFAULTS\nDEFAULTS FACTORY\n", workerOut);
+        for (const char* privileged : {"DEFAULTS ALL\n", "DEFAULTS FACTORY ALL\n", "DEFAULTS SAVE\n",
+                                       "DEFAULTS LOAD\n"}) {
+            bool rejected = false;
+            try { worker.executeResumable(privileged, workerOut); }
+            catch (const std::runtime_error& error) {
+                rejected = std::string(error.what()).find("supervisor-only") != std::string::npos;
+            }
+            require(rejected, "privileged DEFAULTS form allowed for a non-supervisor");
+        }
+    } catch (...) {
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+        throw;
+    }
+    std::filesystem::remove_all(root);
+}
+
 void testTileCommandIsSupervisorOnly() {
     auto graphics = std::make_shared<ql32::graphics::WindowedService>(32, 24, nullptr);
     auto tasks = std::make_shared<SupervisorTaskControl>(false);
@@ -3089,6 +3202,8 @@ int main() {
     testSystemInfoRejectsInvalidSelector();
     testSupervisorTileCommandUsesGraphicsWindowManager();
     testBrightnessCommandAndQuery();
+    testDisplayDefaultsParser();
+    testDefaultsCommand();
     testTileCommandIsSupervisorOnly();
     testMenuEnableCommandChangesNextPresentation();
     testMenuEnableRejectsInvalidValuesAndUnknownItems();

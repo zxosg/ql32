@@ -3,6 +3,7 @@
 #include "../language/compact_program.hpp"
 #include "execution_state.hpp"
 #include "ql32/runtime/path_glob.hpp"
+#include "ql32/graphics/display_defaults.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1776,6 +1777,114 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                         std::reverse(digits.begin(), digits.end());
                         pushValue(std::move(digits));
                     }
+                    break;
+                }
+                if (instruction.name == "DEFAULTS") {
+                    const auto* words = std::get_if<std::string>(&arguments[0]);
+                    if (!words || (arguments.size() == 2 &&
+                                   !std::holds_alternative<std::string>(arguments[1])))
+                        runtimeError(instruction, "DEFAULTS expects words and an optional path string");
+                    const bool factory = words->rfind("FACTORY", 0) == 0;
+                    const bool everything = *words == "ALL" || *words == "FACTORY ALL";
+                    const bool save = *words == "SAVE";
+                    const bool load = *words == "LOAD";
+                    if (!words->empty() && *words != "FACTORY" && !everything && !save && !load)
+                        runtimeError(instruction,
+                            "usage: DEFAULTS [FACTORY] [ALL] | SAVE [path] | LOAD [path]");
+                    if (arguments.size() == 2 && !save && !load)
+                        runtimeError(instruction, "a path is only valid with SAVE or LOAD");
+                    if (!graphics_)
+                        throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                    "display service unavailable");
+                    if (everything || save || load) {
+                        if (!taskControl_)
+                            throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                        "session supervisor unavailable");
+                        const auto tasks = taskControl_->listTasks();
+                        const auto self = std::find_if(tasks.begin(), tasks.end(),
+                            [this](const runtime::ManagedTaskInfo& task) {
+                                return task.id == task_id_;
+                            });
+                        if (self == tasks.end() || !(self->supervisor || self->privileged))
+                            throw runtime::Error(runtime::ErrorCode::InvalidTaskState,
+                                                 "DEFAULTS " + *words + " is supervisor-only");
+                    }
+                    const std::string explicitPath = arguments.size() == 2 ?
+                        std::get<std::string>(arguments[1]) : std::string{};
+                    if (save) {
+                        if (!storage_)
+                            throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                        "storage service unavailable");
+                        auto current = graphics::DisplayDefaults::factory();
+                        current.ink = graphics_->inkColor(session_id_, default_output_channel_);
+                        current.paper = graphics_->paperColor(session_id_, default_output_channel_);
+                        const int level = graphics_->backlightLevel();
+                        if (level >= 0) current.brightness = static_cast<std::uint8_t>(level);
+                        for (std::size_t index = 0; index < current.palette.size(); ++index)
+                            current.palette[index] = graphics_->paletteColor(
+                                session_id_, default_output_channel_, static_cast<std::uint16_t>(index));
+                        storage_->writeText(explicitPath.empty() ? "FFS:ql32.cfg" : explicitPath,
+                                            graphics::formatDisplayDefaults(current));
+                        setErrorContext(runtime::ErrorCode::None);
+                        break;
+                    }
+                    graphics::DisplayDefaultsParse defaults;
+                    defaults.values = graphics::DisplayDefaults::factory();
+                    if (!factory) {
+                        std::string text;
+                        bool found = false;
+                        if (!storage_ && load)
+                            throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                        "storage service unavailable");
+                        if (load && !explicitPath.empty()) {
+                            if (storage_->size(explicitPath) >
+                                graphics::DisplayDefaults::maximumFileBytes)
+                                runtimeError(instruction, "defaults file is too large");
+                            text = storage_->readText(explicitPath);
+                            found = true;
+                        } else if (storage_) {
+                            for (const char* candidate : {"FFS:ql32.cfg", "SDC:ql32.cfg"}) {
+                                try {
+                                    if (!storage_->exists(candidate) ||
+                                        storage_->size(candidate) >
+                                            graphics::DisplayDefaults::maximumFileBytes) continue;
+                                    text = storage_->readText(candidate);
+                                    found = true;
+                                    break;
+                                } catch (const runtime::ServiceError&) {
+                                }
+                            }
+                            if (!found && load)
+                                throw runtime::ServiceError(runtime::ServiceErrorCode::NotFound,
+                                                            "ql32.cfg not found");
+                        }
+                        if (found) defaults = graphics::parseDisplayDefaults(text);
+                    }
+                    graphics_->beginPresentationBatch(session_id_);
+                    try {
+                        graphics_->applyChannelDefaults(session_id_, everything || load,
+                                                        defaults.values.ink, defaults.values.paper);
+                        std::vector<graphics::FontChannel> fontChannels;
+                        for (const auto& entry : fontRegistry_.textSelections())
+                            fontChannels.push_back(entry.first);
+                        for (const auto& entry : fontRegistry_.graphicsSelections())
+                            fontChannels.push_back(entry.first);
+                        for (const auto fontChannel : fontChannels) {
+                            fontRegistry_.resetText(fontChannel);
+                            fontRegistry_.resetGraphics(fontChannel);
+                        }
+                        if (everything || load)
+                            graphics::applyDisplayWideDefaults(*graphics_, session_id_, defaults.values);
+                    } catch (...) {
+                        graphics_->endPresentationBatch(session_id_);
+                        throw;
+                    }
+                    graphics_->endPresentationBatch(session_id_);
+                    if (load && defaults.rejected != 0)
+                        throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                            "defaults applied; " + std::to_string(defaults.rejected) +
+                            " entries rejected, first at " + defaults.firstError);
+                    setErrorContext(runtime::ErrorCode::None);
                     break;
                 }
                 if (instruction.name == "BRIGHTNESS") {

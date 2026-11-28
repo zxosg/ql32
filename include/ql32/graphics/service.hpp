@@ -108,6 +108,10 @@ public:
         line(session, channel, position, position);
     }
     virtual ColorIndex inkColor(SessionId, ChannelId) { return 7; }
+    virtual ColorIndex paperColor(SessionId, ChannelId) { return 0; }
+    // DEFAULTS: sets ink/paper, normal OVER and the built-in fonts on every open
+    // window of `session` (or of all sessions) without creating windows.
+    virtual void applyChannelDefaults(SessionId, bool /*allSessions*/, ColorIndex, ColorIndex) {}
     virtual void drawIndexedRow(SessionId session, ChannelId channel, Point topLeft,
                                 const std::uint8_t* pixels, std::size_t count,
                                 std::optional<ColorIndex> transparentIndex = {}) {

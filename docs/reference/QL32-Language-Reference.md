@@ -522,6 +522,7 @@ target shell services. Examples use prompt syntax.
 | `TRACE` | `TRACE ON` | Keeps a bounded recent instruction trace. | `TRACE ON` |
 | `STATS` | `STATS` | Displays execution counters and available memory information. | `STATS` |
 | `BRIGHTNESS` | `BRIGHTNESS n` / `BRIGHTNESS()` | Sets the display backlight 0..255 (255 at boot), or returns it (-1 when fixed). Check `CAPABILITY("display.backlight")`; unsupported boards raise a trappable error. | `BRIGHTNESS 64` |
+| `DEFAULTS` | `DEFAULTS [FACTORY] [ALL]` / `DEFAULTS SAVE [path]` / `DEFAULTS LOAD [path]` | Restores display and console defaults. Plain `DEFAULTS` (any task) resets this session's windows (ink, paper, OVER, fonts) to the user defaults in `FFS:ql32.cfg` (else `SDC:ql32.cfg`), or to factory values when there is no file; the display palette is untouched. `ALL` (supervisor) also restores the display-wide palette and brightness. `FACTORY` ignores the file. `SAVE` writes the current ink, paper, palette and brightness to the file; `LOAD` applies a file as `ALL` and reports rejected lines as a trappable error. File format: see the specification. The console (`#0`) is cleared when its colours change. | `DEFAULTS ALL` |
 | `DEBUGBAR` | `DEBUGBAR` | Displays the debug bar when a presenter supports it. | `DEBUGBAR` |
 
 ## Constants and include files

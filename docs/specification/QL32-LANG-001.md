@@ -1058,6 +1058,44 @@ backlight is fixed. On such boards the statement fails with a trappable "display
 is not adjustable" error. `BRIGHTNESS` is a function only when followed by `(`, so it can
 still be used as a variable name.
 
+### Display and console defaults (`DEFAULTS`)
+
+QL/32-specific (not SMSQ/E). `DEFAULTS` restores display and console channels to a
+known state, from user defaults held in a small text file or from the built-in factory
+values:
+
+| Form | Scope | Privilege |
+|---|---|---|
+| `DEFAULTS` | the calling session's open windows: ink, paper, OVER (normal) and fonts (built-in) | any task |
+| `DEFAULTS FACTORY` | as above, always factory values | any task |
+| `DEFAULTS ALL` / `DEFAULTS FACTORY ALL` | the windows of every session, plus the display-wide palette (16 entries) and brightness | supervisor |
+| `DEFAULTS SAVE [path]` | writes ink, paper (of the output channel), palette and brightness | supervisor |
+| `DEFAULTS LOAD [path]` | applies a file as `ALL`; a missing file is a trappable "not found" error; rejected lines are skipped and reported afterwards | supervisor |
+
+User defaults are the first existing of `FFS:ql32.cfg` and `SDC:ql32.cfg` (a path
+override is only possible with `SAVE` and `LOAD`), at most 2048 bytes. Nothing is cached in
+RAM; each use reads the file. The format is text, one `KEY value` per line, `'` or `;`
+starts a comment, keys are case-insensitive:
+
+```
+INK 7            ' colour index 0..15
+PAPER 0          ' colour index 0..15, must differ from INK
+BRIGHTNESS 255   ' 0..255, ignored on boards without a dimmable backlight
+PALETTE 1 0000FF ' index 0..15, RRGGBB hex (a leading # is allowed)
+```
+
+Entries that are not named keep their factory values. Unknown keys and out-of-range
+values reject only their own line. An oversize file, or `INK` equal to `PAPER`, falls back
+to factory values for the affected part. A bad file therefore cannot make the display
+unusable, and `DEFAULTS FACTORY ALL` (also typed on the serial console) always recovers.
+Fonts are runtime-loaded handles, so the file cannot name them; defaults reset to the
+built-in font. QL/32 windows have no border attribute, so there is no `BORDER` key.
+Window geometry, display mode and rotation are not part of the defaults. Resetting the
+`#0` colours clears the console. On CYD and Tenstar, a `ql32.cfg` on `FFS:` is applied at
+boot as `DEFAULTS ALL`, placed in front of `startup.bas` (so it is line 1 of the startup
+program), after the built-in factory values. Defaults are never applied implicitly by
+`RUN`, `NEW` or task exit. `DEFAULTS` is a reserved word.
+
 Numeric profile properties are read through the same function: `CAPABILITY("display.width")`,
 `CAPABILITY("display.height")` (physical pixels, independent of the current window) and
 `CAPABILITY("display.depth")` (bits per pixel: 16 on CYD and Tenstar, 3 on the VGA boards,

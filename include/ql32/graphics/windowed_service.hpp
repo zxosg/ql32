@@ -95,6 +95,9 @@ public:
                           std::uint16_t index) override;
     void setPaletteColors(SessionId session, std::uint16_t firstIndex,
                           const std::vector<RgbColor>& colors) override;
+    ColorIndex paperColor(SessionId session, ChannelId channel) override;
+    void applyChannelDefaults(SessionId session, bool allSessions, ColorIndex ink,
+                              ColorIndex paper) override;
     void setWindowBounds(SessionId session, Rect bounds) override;
     void setWindowBounds(SessionId session, ChannelId channel, Rect bounds) override;
     void setTaskViewport(SessionId session, TaskViewport viewport) override;
