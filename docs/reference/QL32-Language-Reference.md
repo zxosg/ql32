@@ -471,7 +471,7 @@ target shell services. Examples use prompt syntax.
 | `EDIT` | `EDIT [lineNumber]` | Opens a numbered program line for replacement. While editing, Up/Down selects the previous/next stored line; Ctrl+Left/Right moves by word. | `EDIT 100` |
 | `RENUMBER` | `RENUMBER [start, step]` | Renumbers stored lines; defaults to start 10 and step 10. Updates numeric `GOTO`/`GO TO` and `RESTORE` references that target existing lines. | `RENUMBER 100, 10` |
 | `NEW` | `NEW` | Clears the stored numbered program. | `NEW` |
-| `LOAD` | `LOAD "path.bas"` | Loads numbered or unnumbered source from storage. | `LOAD "FFS:/demo.bas"` |
+| `LOAD` | `LOAD "path.bas"` | Loads numbered or unnumbered source from storage. Unnumbered lines are numbered 10, 20, 30... so errors and `LIST` report stored line numbers (file line 69 is line 690); `RENUMBER 1, 1` makes them match the file. Running a file directly reports physical line numbers. | `LOAD "FFS:/demo.bas"` |
 | `SAVE` | `SAVE "path.bas"` | Saves the stored program. | `SAVE "SDC:/demo.bas"` |
 | `DIR` | `DIR [#channel] [path\|pattern]` | Lists a directory in storage order; subdirectories end in `/`. The last path component may use `*` and `?` wildcards (case-insensitive). | `DIR "FFS:/*.bas"` |
 | `CAT` | `CAT [#channel] [path\|pattern]` | Detailed listing: directories first, then files, case-insensitive order, raw byte sizes right-aligned, then file/directory counts and the drive's Total/Used/Free bytes (omitted if the drive cannot report them). QL32-specific. Replaces `DIR DETAILS`. | `CAT "FFS:/"` |
