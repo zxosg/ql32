@@ -1747,6 +1747,22 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     }
                     break;
                 }
+                if (instruction.name == "BRIGHTNESS") {
+                    const int level = graphics_ ? graphics_->backlightLevel() : -1;
+                    if (instruction.expectsValue) {
+                        pushValue(static_cast<double>(level));
+                        break;
+                    }
+                    const auto* number = std::get_if<double>(&arguments[0]);
+                    if (!number || !std::isfinite(*number) || std::trunc(*number) != *number ||
+                        *number < 0 || *number > 255)
+                        runtimeError(instruction, "BRIGHTNESS must be an integer in 0..255");
+                    if (level < 0 || !graphics_->setBacklightLevel(static_cast<std::uint8_t>(*number)))
+                        throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                    "display backlight is not adjustable");
+                    setErrorContext(runtime::ErrorCode::None);
+                    break;
+                }
                 if (instruction.name == "SUSPEND" || instruction.name == "RESUME" ||
                     instruction.name == "PRIORITY" || instruction.name == "SLICE" ||
                     instruction.name == "WINDOWMODE" || instruction.name == "DEBUGBAR") {

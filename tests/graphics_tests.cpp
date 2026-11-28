@@ -78,6 +78,17 @@ public:
     std::size_t presentCount = 0;
 };
 
+class DimmablePresenter final : public ql32::graphics::FramePresenter {
+public:
+    void present(const ql32::graphics::Frame&) override {}
+    int backlight() const override { return level; }
+    bool setBacklight(std::uint8_t value) override {
+        level = value;
+        return true;
+    }
+    int level = 255;
+};
+
 class RecordingGraphics final : public ql32::graphics::Service {
 public:
     void setInk(SessionId session, ColorIndex color) override {
@@ -2843,6 +2854,33 @@ void testSupervisorTileCommandUsesGraphicsWindowManager() {
             "supervisor TILE did not arrange the retained graphics window");
 }
 
+void testBrightnessCommandAndQuery() {
+    auto presenter = std::make_shared<DimmablePresenter>();
+    auto graphics = std::make_shared<ql32::graphics::WindowedService>(32, 24, presenter);
+    ql32::Interpreter interpreter({}, {}, {}, graphics);
+    std::ostringstream output;
+    interpreter.executeResumable("PRINT #0,BRIGHTNESS()\nBRIGHTNESS 40\nPRINT #0,BRIGHTNESS()\n"
+                                 "brightness = 7\nPRINT #0,brightness\n", output);
+    require(output.str() == "255\n40\n7\n", ("BRIGHTNESS got: " + output.str()).c_str());
+    require(presenter->level == 40, "presenter backlight not updated");
+    for (const char* bad : {"BRIGHTNESS 256\n", "BRIGHTNESS -1\n", "BRIGHTNESS 1.5\n"}) {
+        bool failed = false;
+        try { interpreter.executeResumable(bad, output); } catch (const std::runtime_error&) { failed = true; }
+        require(failed, "invalid BRIGHTNESS accepted");
+    }
+    auto fixed = std::make_shared<ql32::graphics::WindowedService>(32, 24, nullptr);
+    ql32::Interpreter fixedInterpreter({}, {}, {}, fixed);
+    std::ostringstream fixedOutput;
+    fixedInterpreter.executeResumable("PRINT #0,BRIGHTNESS()\n", fixedOutput);
+    require(fixedOutput.str() == "-1\n", "fixed backlight should read -1");
+    bool unavailable = false;
+    try { fixedInterpreter.executeResumable("BRIGHTNESS 10\n", fixedOutput); }
+    catch (const std::runtime_error& error) {
+        unavailable = std::string(error.what()).find("not adjustable") != std::string::npos;
+    }
+    require(unavailable, "BRIGHTNESS on a fixed backlight should fail gracefully");
+}
+
 void testTileCommandIsSupervisorOnly() {
     auto graphics = std::make_shared<ql32::graphics::WindowedService>(32, 24, nullptr);
     auto tasks = std::make_shared<SupervisorTaskControl>(false);
@@ -2977,6 +3015,7 @@ int main() {
     testSystemInfoFunctionsUseInjectedPortableProfile();
     testSystemInfoRejectsInvalidSelector();
     testSupervisorTileCommandUsesGraphicsWindowManager();
+    testBrightnessCommandAndQuery();
     testTileCommandIsSupervisorOnly();
     testMenuEnableCommandChangesNextPresentation();
     testMenuEnableRejectsInvalidValuesAndUnknownItems();
