@@ -446,6 +446,36 @@ void testProgramFileCommands() {
     std::filesystem::remove_all(root);
 }
 
+void testPathQueriesAndHelpers() {
+    const auto unique = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto root = std::filesystem::temp_directory_path() /
+        ("ql32-pathq-" + std::to_string(unique));
+    std::filesystem::create_directories(root / "sub");
+    try {
+        auto storage = std::make_shared<ql32::platform::linux_host::DirectoryStorage>(root);
+        storage->writeText("sub/a.txt", "12345");
+        ql32::Interpreter interpreter(storage);
+        std::ostringstream out;
+        interpreter.execute(
+            "PRINT FILETYPE(\"sub/a.txt\");\" \";FILETYPE(\"sub\");\" \";FILETYPE(\"nope\");"
+            "\" \";FSIZE(\"sub/a.txt\");\" \";FSIZE(\"nope\")\n"
+            "PRINT FILENAME$(\"FFS:/a/b.tar.gz\");\"|\";FILEDIR$(\"FFS:/a/b.tar.gz\");\"|\";"
+            "FILEEXT$(\"FFS:/a/b.tar.gz\");\"|\";FILEBASE$(\"FFS:/a/b.tar.gz\")\n"
+            "PRINT FILEDIR$(\"FFS:/b\");\"|\";FILEDIR$(\"b.txt\");\"|\";FILEEXT$(\"noext\");\"|\";"
+            "FILEEXT$(\".hid\");\"|\";FILEBASE$(\".hid\");\"|\";FILENAME$(\"d/\");\"|\";FILEDIR$(\"FFS:\")\n",
+            out);
+        const std::string text = out.str();
+        require(text.find("0 1 -1 5 -1") != std::string::npos, ("FILETYPE/FSIZE wrong: " + text).c_str());
+        require(text.find("b.tar.gz|FFS:/a|gz|b.tar") != std::string::npos, ("path helpers wrong: " + text).c_str());
+        require(text.find("FFS:/||||.hid||FFS:") != std::string::npos, ("path edge cases wrong: " + text).c_str());
+    } catch (...) {
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+        throw;
+    }
+    std::filesystem::remove_all(root);
+}
+
 void testFileJobProgress() {
     const auto unique = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto root = std::filesystem::temp_directory_path() /
@@ -556,6 +586,7 @@ int main() {
         testInteractiveFileCommands();
         testCopyMoveDeleteRmdir();
         testProgramFileCommands();
+        testPathQueriesAndHelpers();
         testFileJobProgress();
         testLargeDirectoryMemory();
     } catch (const std::exception& error) {

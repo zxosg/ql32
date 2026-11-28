@@ -1964,6 +1964,43 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     pushValue(static_cast<double>(locateString(*haystack, *needle)));
                     break;
                 }
+                if (instruction.name == "FILETYPE" || instruction.name == "FSIZE" ||
+                    instruction.name == "FILENAME$" || instruction.name == "FILEDIR$" ||
+                    instruction.name == "FILEEXT$" || instruction.name == "FILEBASE$") {
+                    const auto* path = std::get_if<std::string>(&arguments[0]);
+                    if (!path) runtimeError(instruction, "string path required");
+                    if (instruction.name == "FILETYPE" || instruction.name == "FSIZE") {
+                        if (!storage_)
+                            throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                        "storage service unavailable");
+                        std::optional<runtime::FileEntry> entry;
+                        try {
+                            entry = runtime::fileops::statPath(*storage_, normalizeStoragePath(*path));
+                        } catch (const runtime::ServiceError& error) {
+                            if (error.code() != runtime::ServiceErrorCode::NotFound) throw;
+                        }
+                        if (instruction.name == "FILETYPE")
+                            pushValue(entry ? (entry->isDirectory ? 1.0 : 0.0) : -1.0);
+                        else
+                            pushValue(entry ? (entry->isDirectory ? 0.0 : static_cast<double>(entry->size)) : -1.0);
+                        break;
+                    }
+                    const auto slash = path->find_last_of("/:");
+                    const std::size_t leafStart = slash == std::string::npos ? 0 : slash + 1;
+                    const std::string leaf = path->substr(leafStart);
+                    const auto dot = leaf.find_last_of('.');
+                    const bool hasExt = dot != std::string::npos && dot != 0 && dot + 1 < leaf.size();
+                    std::string result;
+                    if (instruction.name == "FILENAME$") result = leaf;
+                    else if (instruction.name == "FILEEXT$") result = hasExt ? leaf.substr(dot + 1) : "";
+                    else if (instruction.name == "FILEBASE$") result = hasExt ? leaf.substr(0, dot) : leaf;
+                    else if (slash == std::string::npos) result.clear();
+                    else if ((*path)[slash] == ':' || slash == 0 ||
+                             (*path)[slash - 1] == ':') result = path->substr(0, slash + 1);
+                    else result = path->substr(0, slash);
+                    pushValue(std::move(result));
+                    break;
+                }
                 if (instruction.name == "UPPER$" || instruction.name == "LOWER$") {
                     const auto* text = std::get_if<std::string>(&arguments[0]);
                     if (!text) runtimeError(instruction, "string value required");
