@@ -17,6 +17,7 @@ not `startup.bas`.
 | `gt-s04-mandel.bas`, `gt-s04-balls.bas`, `gt-s04-sine.bas`, `gt-s04-info.bas` | Scenes 5 and 6: four tile tasks at four paces (zooming Mandelbrot, bouncing balls, sine ribbons, live memory read-out). Scene 6 adds `IPRINT`/`BUSY` toasts and, interactively, `ALERT` and `CONFIRM` that block only the director while the tiles keep running. Autorun (`autoSecs > 0`) skips the blocking dialogs. |
 | `gt-s08-sound.bas`, `gt-lyra.vtx` | Scene 7: `BEEP` waveforms drawn and played, then the bundled VTX song with a time bar and animated bars. Skipped gracefully (text only) when `CAPABILITY("audio")` is 0. |
 | `gt-s07-files.bas` | Scene 8: real `COPY`/`MOVE`/`DELETE`/`RMDIR` (FORCE) on `FFS:`, and `SDC:` when present. |
+| `gt-s09-lang.bas` | Scene 9: `EVAL` function plotter, recursion (`Hanoi`, `Fib`), `TRAP`/`RAISE` with `ERR$`, `SELect ON` on strings, `DATA`/`READ` pixel art. |
 
 ## Run
 
