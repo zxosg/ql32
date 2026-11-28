@@ -3078,6 +3078,9 @@ void testDefaultsCommand() {
         run("DEFAULTS ALL\n");
         require(graphics->paletteColor(session, 1).green == 255 && presenter->level == 80,
                 "DEFAULTS ALL must apply user palette and brightness");
+        graphics->releasePaletteState(session);
+        require(graphics->paletteColor(session, 1).green == 255,
+                "program end must not undo the palette applied by DEFAULTS ALL");
         run("DEFAULTS FACTORY ALL\n");
         require(graphics->inkColor(session, 1) == 7 && graphics->paletteColor(session, 1).green == 0 &&
                 presenter->level == 255, "FACTORY must ignore the user file");

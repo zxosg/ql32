@@ -46,6 +46,7 @@ public:
                          std::uint32_t width, std::uint32_t height,
                          std::optional<ColorIndex> key = {}) override;
     void releasePaletteState(SessionId session) override;
+    void commitPaletteState(SessionId session) override;
     void rectangle(SessionId session, Point topLeft,
                    std::int32_t width, std::int32_t height) override;
     void rectangle(SessionId session, ChannelId channel, Point topLeft,

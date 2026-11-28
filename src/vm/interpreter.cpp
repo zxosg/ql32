@@ -1873,8 +1873,10 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                             fontRegistry_.resetText(fontChannel);
                             fontRegistry_.resetGraphics(fontChannel);
                         }
-                        if (everything || load)
+                        if (everything || load) {
                             graphics::applyDisplayWideDefaults(*graphics_, session_id_, defaults.values);
+                            graphics_->commitPaletteState(session_id_);
+                        }
                     } catch (...) {
                         graphics_->endPresentationBatch(session_id_);
                         throw;
