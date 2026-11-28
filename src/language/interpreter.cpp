@@ -245,7 +245,7 @@ constexpr std::string_view shellHelpCommands[] = {
     "LOGOFF", "SUSPEND", "RESUME", "SLICE", "PRIORITY", "DEBUG", "BREAK",
     "CLEARBREAK", "STEP", "NEXT", "CONTINUE", "DEBUG CONTINUE", "WHERE", "LOCALS", "GLOBALS",
     "STACK", "STATS", "WATCHES", "BREAKPOINTS", "WATCH", "UNWATCH", "EVAL",
-    "DIAGNOSTICS", "TRACE", "DEBUGBAR", "MUSIC", "VER"
+    "DIAGNOSTICS", "TRACE", "DEBUGBAR", "DEFAULTS", "MUSIC", "VER"
 };
 
 template <typename Range>
@@ -432,7 +432,7 @@ bool builtinKeyConstant(std::string_view name, double& value) {
 int softCommandArguments(const std::string& name) {
     const std::string upper = uppercaseAscii(name);
     if (upper == "SUSPEND" || upper == "RESUME" || upper == "SLICE" || upper == "WINDOWMODE" ||
-        upper == "DEBUGBAR" || upper == "BRIGHTNESS")
+        upper == "DEBUGBAR" || upper == "BRIGHTNESS" || upper == "DEFAULTS")
         return 1;
     return upper == "PRIORITY" ? 2 : -1;
 }
@@ -1542,7 +1542,9 @@ private:
                 }
                 const int soft = instruction.expectsValue ? -1 : softCommandArguments(instruction.name);
                 if (soft >= 0) {
-                    if (instruction.argCount() != static_cast<std::size_t>(soft))
+                    if (instruction.argCount() != static_cast<std::size_t>(soft) &&
+                        !(soft == 1 && instruction.argCount() == 2 &&
+                          uppercaseAscii(instruction.name) == "DEFAULTS"))
                         error(instruction, "incorrect argument count");
                     instruction.name = uppercaseAscii(instruction.name);
                     instruction.builtin = true;
@@ -2967,6 +2969,25 @@ private:
                 call.setArgCount(arguments);
                 call.builtin = true;
                 code_.push_back(std::move(call));
+                return;
+            }
+            if (uppercaseAscii(name.text) == "DEFAULTS") {
+                // DEFAULTS [FACTORY] [ALL] | SAVE [path$] | LOAD [path$]
+                std::string words;
+                while (check(Kind::Identifier)) {
+                    const std::string word = uppercaseAscii(peek().text);
+                    if (word != "ALL" && word != "FACTORY" && word != "SAVE" && word != "LOAD") break;
+                    if (!words.empty()) words += ' ';
+                    words += word;
+                    advance();
+                }
+                emit(Op::Push, name, words);
+                std::size_t arguments = 1;
+                if (!commandArgumentTerminator()) {
+                    expression();
+                    ++arguments;
+                }
+                emitCall(name, arguments, false);
                 return;
             }
             if (softCommandArguments(name.text) >= 0) {

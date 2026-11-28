@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added `DEFAULTS` (display/console factory reset): `DEFAULTS [FACTORY] [ALL]`, `DEFAULTS SAVE`, `DEFAULTS LOAD`, with user defaults in `FFS:ql32.cfg`/`SDC:ql32.cfg` (ink, paper, palette, brightness), applied at boot on CYD and Tenstar; see the language specification.
 - Fixed a task's `GUPDATE 0` / `GUPDATE SKIP` being silently undone when another session (for example the program that launched it) called `GUPDATE` or exited: the update state now belongs to the session that set it. A parallax task under the Grand Tour director no longer slows from about 48 to about 94 ms/frame when the director stops.
 - CYD: ILI9341 SPI write clock raised from 40 to 80 MHz; full-stage present in the Grand Tour parallax scene drops from about 39 ms to about 30 ms (55 -> 46 ms per frame). Stable over a full Grand Tour and golden 16/16. Tenstar is unaffected (separate display driver).
 - `GUPDATE` after `GUPDATE 0` now presents only the union of the regions changed since updates were switched off (no change: no present), instead of the whole screen; a small-change frame on the CYD drops from about 55 ms to 3 ms. `GCOPY` odd-pixel shifts in 4-bit windows use a nibble-shift path (14.6 ms -> 2.7 ms per 320x60 strip on the CYD).

@@ -578,6 +578,12 @@ void setup() {
         }
     }
 
+    // Boot order: factory values, then ql32.cfg (DEFAULTS ALL reads it), then startup.bas.
+    if (storageReady && SPIFFS.exists("/ql32.cfg")) {
+        startupProgram.insert(0, "DEFAULTS ALL\n");
+        Serial.println("Applying ql32.cfg display defaults");
+    }
+
     ql32::vm::Services services;
     {
         ql32::runtime::SystemInfoProfile profile;
