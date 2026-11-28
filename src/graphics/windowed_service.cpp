@@ -759,6 +759,19 @@ void WindowedService::closeSession(SessionId session) {
     manager_.releaseTaskViewportIfUnused(session);
 }
 
+void WindowedService::resetWindows(SessionId session) {
+    std::vector<ChannelId> channels;
+    for (const auto& [key, id] : sessionWindows_) {
+        (void)id;
+        if (key.session == session) channels.push_back(key.channel);
+    }
+    for (const auto channel : channels) closeWindow(session, channel);
+    if (!channels.empty()) {
+        discardPresentationBuffer();
+        present();
+    }
+}
+
 void WindowedService::discardSession(SessionId session) {
     for (auto batch = textOutputBatches_.begin(); batch != textOutputBatches_.end();) {
         if (batch->first.session == session) batch = textOutputBatches_.erase(batch);

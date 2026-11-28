@@ -3517,6 +3517,12 @@ void Interpreter::abortExecution() noexcept {
     clearFileJob();
     closeExecutionChannels();
     requestedPauseDurationMs_ = 0;
+    // A break must leave a visible prompt and silence: music is session-owned
+    // output, and program-defined windows would hide the console.
+    try {
+        if (music_) music_->stopSession(task_id_ != 0 ? task_id_ : session_id_);
+        if (graphics_) graphics_->resetWindows(session_id_);
+    } catch (...) { /* Break must always return to the prompt. */ }
 }
 
 std::string Interpreter::takePendingRunSource() noexcept {
