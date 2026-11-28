@@ -874,6 +874,11 @@ offset pair resets both offsets to zero. For example, `TASKVIEW id,80,60,160,120
 shows a 160×120 crop at screen position `(80,60)`, while
 `TASKVIEW id,80,60,160,120,-40,-20` shifts the task canvas 40 pixels left and
 20 pixels up inside that same crop.
+**Layering.** Each task owns a separate window that the display composites above the
+supervisor's console canvas; drawing the supervisor issues under a task window (after
+`TASK` or `TASKVIEW`) is hidden or cut at the window edge. A caption over a tile must
+therefore be drawn by a task (a small caption task with its own `TASKVIEW` slot) or by
+the supervisor before the tile is shown. QL/32 has no supervisor overlay layer yet.
 `TASKCHANNELS id` lists a session's reserved and opened handles with endpoint
 types. `LOGON id` routes embedded console input to an idle worker so immediate
 BASIC commands operate in that session; `LOGOFF` returns to the supervisor.
@@ -1312,6 +1317,9 @@ are M2 native APIs, drawing is M3, and declarative `DINIT`, `DEDIT`, `DINT`,
 language, including its loop forms; selected OPL-inspired refinements may be
 added when they simplify QL/32 without replacing that core. See
 [QL32-UI-001](QL32-UI-001.md). These are class P, not OPL source-compatible.
+`ALERT`, `CONFIRM` and the declarative dialogs suspend only the calling session and
+need a user to answer them; there is no automatic-answer hook, so unattended programs
+should use the non-blocking `IPRINT` and `BUSY` instead.
 
 Full historical numeric formats, `GO SUB` compatibility, third-party toolkit commands, historical channel syntax, `WHEN ERRor`, `TRY/CATCH`, `IMPORT`, native plugins, and unrestricted hardware access are outside the first M1 slice.
 
