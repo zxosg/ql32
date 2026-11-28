@@ -831,20 +831,33 @@ void WindowedService::discardSession(SessionId session) {
     presentRegion(dirty);
 }
 
+// The update mode and frame skip are display-wide; the session that switched
+// them off (or set a skip) owns them, so another session's start-up GUPDATE or
+// exit cleanup cannot silently turn that session's manual updates back on.
+bool WindowedService::updateStateHeldByOther(SessionId session) const noexcept {
+    return updateOwner_ != 0 && updateOwner_ != session;
+}
+
 void WindowedService::setUpdateMode(SessionId session, UpdateMode mode) {
     if (session == 0) throw std::invalid_argument("graphics session must be valid");
+    if (updateStateHeldByOther(session)) return;
     updateMode_ = mode;
+    updateOwner_ = (mode == UpdateMode::Off || frameSkip_ != 0) ? session : 0;
     if (mode != UpdateMode::Off) update(session);
 }
 
 void WindowedService::setFrameSkip(SessionId session, std::uint32_t frames) {
     if (session == 0) throw std::invalid_argument("graphics session must be valid");
+    if (updateStateHeldByOther(session)) return;
     frameSkip_ = frames;
     frameSkipRemaining_ = 0;
+    updateOwner_ = (frames != 0 || updateMode_ == UpdateMode::Off) ? session : 0;
 }
 
 void WindowedService::resetUpdateState(SessionId session) {
     if (session == 0) throw std::invalid_argument("graphics session must be valid");
+    if (updateStateHeldByOther(session)) return;
+    updateOwner_ = 0;
     updateMode_ = UpdateMode::Auto;
     frameSkip_ = 0;
     frameSkipRemaining_ = 0;

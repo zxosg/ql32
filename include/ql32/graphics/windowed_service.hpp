@@ -259,6 +259,8 @@ private:
     bool lastDisplayResizeDiscardedWindows_ = false;
     std::uint16_t rotationDegrees_ = 0;
     UpdateMode updateMode_ = UpdateMode::Auto;
+    SessionId updateOwner_ = 0;
+    bool updateStateHeldByOther(SessionId session) const noexcept;
     // Changes made while GUPDATE is off; the next GUPDATE presents only these.
     Rect offDirty_{};
     bool offNeedsFull_ = false;

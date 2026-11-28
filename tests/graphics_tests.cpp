@@ -866,6 +866,22 @@ void testWindowedGraphicsResetUpdateStatePresentsAndDisablesSkip() {
             "reset graphics update state did not disable frame skipping");
 }
 
+void testUpdateOffSurvivesOtherSessionResetAndGupdate() {
+    auto presenter = std::make_shared<CapturingPresenter>();
+    WindowedService graphics(10, 10, presenter);
+    graphics.setUpdateMode(2, UpdateMode::Off);
+    graphics.setUpdateMode(1, UpdateMode::Auto);
+    graphics.resetUpdateState(1);
+    const auto before = presenter->presentCount;
+    graphics.circle(2, {3, 3}, 0);
+    require(presenter->presentCount == before,
+            "another session's GUPDATE or exit reset re-enabled automatic presentation");
+    graphics.resetUpdateState(2);
+    graphics.circle(2, {4, 4}, 0);
+    require(presenter->presentCount > before,
+            "owner reset did not restore automatic presentation");
+}
+
 void testPresentationBatchCoalescesResetAndPageUpdate() {
     auto presenter = std::make_shared<CapturingPresenter>();
     WindowedService graphics(10, 10, presenter);
@@ -3018,6 +3034,7 @@ int main() {
     testWindowedGraphicsSkipsAutomaticPresentations();
     testWindowedGraphicsCoalescesPresentationsByTimeAndCost();
     testWindowedGraphicsResetUpdateStatePresentsAndDisablesSkip();
+    testUpdateOffSurvivesOtherSessionResetAndGupdate();
     testPresentationBatchCoalescesResetAndPageUpdate();
     testPresentationBatchPreservesConcurrentDrawingAcrossResize();
     testDrawingArgumentValidation();
