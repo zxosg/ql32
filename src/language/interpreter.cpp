@@ -235,7 +235,7 @@ constexpr std::string_view builtinFunctions[] = {
     "GORIGINX", "GORIGINY", "GROTATION", "GPALETTESIZE", "GPALETTE$", "GX", "GY",
     "LOADFONT", "GETFONT", "LOADIMAGE", "SYSINFO$", "CAPABILITY",
     "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER", "BRIGHTNESS", "ARG$",
-    "FILETYPE", "FSIZE", "FILENAME$", "FILEDIR$", "FILEEXT$", "FILEBASE$",
+    "ABS", "SGN", "FILETYPE", "FSIZE", "FILENAME$", "FILEDIR$", "FILEEXT$", "FILEBASE$",
     "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$"
 };
 
@@ -488,7 +488,8 @@ std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "SIN" || instruction.name == "COS" ||
         instruction.name == "SQRT" || instruction.name == "LN" ||
         instruction.name == "EXP" || instruction.name == "ATAN" ||
-        instruction.name == "INT") return {1, true};
+        instruction.name == "INT" || instruction.name == "ABS" ||
+        instruction.name == "SGN") return {1, true};
     if (instruction.name == "RND") return {0, true};
     if (instruction.name == "CPUFREQ") return {0, true};
     if (instruction.name == "INSTR") return {2, true};
@@ -858,7 +859,7 @@ private:
             (peek() == '(' ||
              (upper != "TICKS" && upper != "TIMER" && upper != "MIN" && upper != "MAX" &&
               upper != "CLAMP" && upper != "INSTR" && upper != "BRIGHTNESS" && upper != "ARG$" &&
-              upper != "FILETYPE" && upper != "FSIZE" && upper != "FILENAME$" &&
+              upper != "ABS" && upper != "SGN" && upper != "FILETYPE" && upper != "FSIZE" && upper != "FILENAME$" &&
               upper != "FILEDIR$" && upper != "FILEEXT$" && upper != "FILEBASE$")))
             return Token(Kind::BuiltinFunction, keep(upper), line_, column);
         const Keyword* matched = nullptr;

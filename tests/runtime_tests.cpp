@@ -1777,6 +1777,11 @@ void testLanguageAdditionsBatch1() {
         "PRINT MIN(3,5)\nPRINT MAX(3,5)\nPRINT MIN(-2.5,1)\nPRINT MAX(-2.5,-3)\nPRINT MIN(4,4)\n"
         "PRINT CLAMP(10,0,5)\nPRINT CLAMP(-1,0,5)\nPRINT CLAMP(3,0,5)\nPRINT CLAMP(2,2,2)\n") ==
         "3\n5\n-2.5\n-2.5\n4\n5\n0\n3\n2\n", "MIN/MAX/CLAMP returned an unexpected result");
+    require(runBasic(interpreter,
+        "PRINT ABS(-3)\nPRINT ABS(2.5)\nPRINT ABS(0)\nPRINT SGN(-7)\nPRINT SGN(0)\nPRINT SGN(0.1)\n"
+        "abs=4\nsgn=-2\nPRINT abs+sgn\nPRINT ABS(abs-9)\n") ==
+        "3\n2.5\n0\n-1\n0\n1\n2\n5\n", "ABS/SGN returned an unexpected result");
+    require(runFails(interpreter, "PRINT ABS(\"a\")\n"), "ABS accepted a string");
     require(runFails(interpreter, "PRINT CLAMP(1,5,0)\n"), "CLAMP accepted lo > hi");
     require(runFails(interpreter, "PRINT MIN(\"a\",1)\n"), "MIN accepted a string");
 
