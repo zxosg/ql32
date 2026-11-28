@@ -2060,7 +2060,7 @@ void setup() {
 #if defined(QL32_BOARD_OLIMEX_ESP32_SBC_FABGL)
         profile.values[6] += ",audio";
 #endif
-        profile.capabilities = {{"display", true}, {"input", true},
+        profile.capabilities = {{"display", true}, {"display.backlight", false}, {"input", true},
                                 {"storage", true}, {"audio",
 #if defined(QL32_BOARD_OLIMEX_ESP32_SBC_FABGL)
                                 true

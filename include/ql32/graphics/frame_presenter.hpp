@@ -41,6 +41,9 @@ public:
     // dimensions returned by setRotation(). Platform overlays can safely
     // reconfigure at this point.
     virtual void rotationApplied() {}
+    // Backlight level 0..255, or -1 when the display backlight is fixed.
+    virtual int backlight() const { return -1; }
+    virtual bool setBacklight(std::uint8_t) { return false; }
 };
 
 } // namespace ql32::graphics

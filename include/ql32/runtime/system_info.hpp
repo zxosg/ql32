@@ -90,7 +90,7 @@ inline std::shared_ptr<SystemInfoService> makeHostSystemInfoService() {
     SystemInfoProfile profile;
     profile.values = {"0.1.0", "unknown", "host", "host", "terminal",
                       "hostfs", ""};
-    profile.capabilities = {{"display", true}, {"input", true}, {"storage", true},
+    profile.capabilities = {{"display", true}, {"display.backlight", false}, {"input", true}, {"storage", true},
                             {"network", false}, {"wifi", false}, {"ps2", false},
                             {"serial", true}, {"audio", false}, {"sdc", false}, {"sd", false}, {"ffs", false},
                             {"psram", false}, {"spi", false}, {"i2c", false},

@@ -234,7 +234,7 @@ constexpr std::string_view builtinFunctions[] = {
     "NETADDR$", "NETSIGNAL", "NETTIME$", "GETCHANNEL", "GETTASK", "GWIDTH", "GHEIGHT", "GDEPTH",
     "GORIGINX", "GORIGINY", "GROTATION", "GPALETTESIZE", "GPALETTE$", "GX", "GY",
     "LOADFONT", "GETFONT", "LOADIMAGE", "SYSINFO$", "CAPABILITY",
-    "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER",
+    "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER", "BRIGHTNESS",
     "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$"
 };
 
@@ -431,7 +431,7 @@ bool builtinKeyConstant(std::string_view name, double& value) {
 int softCommandArguments(const std::string& name) {
     const std::string upper = uppercaseAscii(name);
     if (upper == "SUSPEND" || upper == "RESUME" || upper == "SLICE" || upper == "WINDOWMODE" ||
-        upper == "DEBUGBAR")
+        upper == "DEBUGBAR" || upper == "BRIGHTNESS")
         return 1;
     return upper == "PRIORITY" ? 2 : -1;
 }
@@ -487,6 +487,7 @@ std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "MIN" || instruction.name == "MAX") return {2, true};
     if (instruction.name == "CLAMP") return {3, true};
     if (instruction.name == "TICKS" || instruction.name == "TIMER" ||
+        (instruction.name == "BRIGHTNESS" && instruction.expectsValue) ||
         instruction.name.str().rfind("MUSIC.", 0) == 0) return {0, true};
     if (instruction.name == "RANDOMIZE") return {1, false};
     if (instruction.name == "FREE") return {0, true};
@@ -845,7 +846,7 @@ private:
         if (isBuiltinFunctionName(upper) &&
             (peek() == '(' ||
              (upper != "TICKS" && upper != "TIMER" && upper != "MIN" && upper != "MAX" &&
-              upper != "CLAMP" && upper != "INSTR")))
+              upper != "CLAMP" && upper != "INSTR" && upper != "BRIGHTNESS")))
             return Token(Kind::BuiltinFunction, keep(upper), line_, column);
         const Keyword* matched = nullptr;
         for (const Keyword& keyword : keywords) {
@@ -1365,7 +1366,8 @@ private:
                       std::shared_ptr<const std::vector<std::string>>>> sharedNames;
         for (Instruction& instruction : code_) {
             if (instruction.op != Op::Call) continue;
-            if (isBuiltinName(instruction.name)) {
+            if (isBuiltinName(instruction.name) &&
+                !(instruction.name == "BRIGHTNESS" && !instruction.expectsValue)) {
                 const auto [arguments, returnsValue] = builtinSignature(instruction);
                 if (instruction.channelArgument && instruction.argCount() == 0)
                     error(instruction, "channel selector is missing");

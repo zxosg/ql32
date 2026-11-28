@@ -108,6 +108,10 @@ public:
     std::uint16_t rotationDegrees() const noexcept { return rotationDegrees_; }
     void setRotation(SessionId session, std::uint16_t degrees) override;
     void setDebugOverlayEnabled(bool enabled) override;
+    int backlightLevel() const override { return presenter_ ? presenter_->backlight() : -1; }
+    bool setBacklightLevel(std::uint8_t level) override {
+        return presenter_ && presenter_->setBacklight(level);
+    }
     bool debugOverlayEnabled() const noexcept override { return debugOverlayEnabled_; }
     void setDebugOverlayText(const std::string& text) override;
 
