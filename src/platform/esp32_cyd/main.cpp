@@ -608,7 +608,7 @@ void setup() {
                  ql32::boards::esp32_2432s028::tftMiso,
                  ql32::boards::esp32_2432s028::tftMosi,
                  ql32::boards::esp32_2432s028::tftChipSelect);
-    display.begin(40000000);
+    display.begin(80000000);
     display.setRotationDegrees(0);
     display.fillScreen(ILI9341_BLACK);
     touchPanel.begin();
