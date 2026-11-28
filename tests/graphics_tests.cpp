@@ -441,11 +441,15 @@ void testBreakRestoresDefaultWindowsAndConsole() {
     graphics->setConsoleBoundsCallback([&](Rect bounds) { consoleBounds = bounds; });
     ql32::Interpreter interpreter({}, {}, {}, graphics);
     std::ostringstream output;
-    interpreter.execute("WINDOW #1,0,0,32,24\nWINDOW #0,0,16,32,8\n", output);
+    interpreter.execute("WINDOW #1,0,0,32,24\nINK 2\nPLOT 3,3\nWINDOW #0,0,16,32,8\n", output);
     require(consoleBounds.height == 8, "test setup did not shrink the console");
     interpreter.abortExecution();
     require(consoleBounds.y == 18 && consoleBounds.height == 6,
             "break did not restore the default console bounds");
+    const auto& frame = presenter->lastFrame;
+    bool kept = false;
+    for (const auto px : frame.pixels) kept = kept || px != 0;
+    require(kept, "break cleared the program's picture");
 }
 
 void testGupdateOffSuppressesVmDrawingUntilExplicitUpdate() {

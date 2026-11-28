@@ -760,16 +760,32 @@ void WindowedService::closeSession(SessionId session) {
 }
 
 void WindowedService::resetWindows(SessionId session) {
-    std::vector<ChannelId> channels;
-    for (const auto& [key, id] : sessionWindows_) {
-        (void)id;
-        if (key.session == session) channels.push_back(key.channel);
+    bool changed = false;
+    bool consoleWindow = false;
+    for (auto found = sessionWindows_.begin(); found != sessionWindows_.end();) {
+        if (found->first.session != session) { ++found; continue; }
+        // Keep the canvas as a frozen frame so the last picture stays visible.
+        frozenWindows_.push_back(found->second);
+        if (found->first.channel == 0) consoleWindow = true;
+        textCursors_.erase(found->first);
+        graphicsCursors_.erase(found->first);
+        found = sessionWindows_.erase(found);
+        changed = true;
     }
-    for (const auto channel : channels) closeWindow(session, channel);
-    if (!channels.empty()) {
-        discardPresentationBuffer();
-        present();
+    if (consoleWindow && consoleBoundsCallback_) {
+        const auto fallback = defaultWindowBounds_.find(0);
+        if (fallback != defaultWindowBounds_.end()) {
+            const auto viewport = manager_.taskViewport(session);
+            auto bounds = fallback->second;
+            bounds.x += static_cast<std::int32_t>(viewport.originX + viewport.offsetX);
+            bounds.y += static_cast<std::int32_t>(viewport.originY + viewport.offsetY);
+            consoleBoundsCallback_(intersect(intersect(bounds,
+                {viewport.originX, viewport.originY,
+                 viewport.canvasWidth, viewport.canvasHeight}),
+                {0, 0, manager_.screenWidth(), manager_.screenHeight()}));
+        }
     }
+    if (changed) present();
 }
 
 void WindowedService::discardSession(SessionId session) {
