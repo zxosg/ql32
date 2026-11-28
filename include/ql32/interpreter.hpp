@@ -128,7 +128,8 @@ public:
                                                             int direction);
     bool hasPendingInteractivePager() const noexcept;
     ExecutionStatus resumeInteractivePager(std::ostream& output);
-    bool hasPendingFileJob() const noexcept { return pendingFileJob_ != nullptr; }
+    // A job started by a program statement is retried by the VM, not resumed as a shell job.
+    bool hasPendingFileJob() const noexcept { return pendingFileJob_ != nullptr && !fileJobFromProgram_; }
     ExecutionStatus resumeFileJob(std::ostream& output);
     runtime::ErrorCode errorCode() const noexcept { return errorCode_; }
     const std::string& errorDetail() const {
@@ -193,6 +194,7 @@ private:
     runtime::ChannelId pendingPagerChannel_ = 0;
     std::optional<ui::RequestId> pendingPagerRequest_;
     std::unique_ptr<runtime::fileops::Job> pendingFileJob_;
+    bool fileJobFromProgram_ = false;
     std::optional<ui::RequestId> pendingFileConfirm_;
     std::ostream* fileJobOutput_ = nullptr;
     std::chrono::steady_clock::time_point fileJobLastProgress_{};

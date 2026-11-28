@@ -3739,6 +3739,7 @@ bool Interpreter::programFileCommand(const std::string& verb,
             throw runtime::ServiceError(runtime::ServiceErrorCode::PermissionDenied,
                                         verb + " needs FORCE in a program");
         pendingFileJob_ = std::make_unique<runtime::fileops::Job>(*storage_, std::move(plan));
+        fileJobFromProgram_ = true;
     }
     bool done = false;
     try {
@@ -3754,6 +3755,7 @@ bool Interpreter::programFileCommand(const std::string& verb,
 void Interpreter::clearFileJob() noexcept {
     pendingFileConfirm_.reset();
     pendingFileJob_.reset();
+    fileJobFromProgram_ = false;
     fileJobOutput_ = nullptr;
 }
 
