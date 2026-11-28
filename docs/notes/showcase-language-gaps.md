@@ -48,3 +48,16 @@ Running log. Each entry: gap, workaround, cost, suggested change, priority (H/M/
 - Gap: a full-stage 320x180 canvas plus music leaves largest block about 5K (`failedalloc=1`).
 - Workaround: the sound scene uses a 320x120 canvas (largest about 9K, free 46K during playback, `failedalloc=0`).
 - Suggested change: smaller internal music buffers or lazily freed canvases. Priority: medium.
+
+## Ranked summary (end of The Grand Tour)
+
+Fixed during the project (merged): 2 and 3 (display and truthful capability queries), 4 (serial arrows), 1, 5, 6 and 23 (task grants, `arg$`), 10 and 15 (RECT watchdog), 14 (math functions), 20 to 24 (multi-array DIM, file commands in programs, docs), 19 (aligned `GCOPY` fast path).
+
+Still open, most valuable first:
+
+1. **Per-frame present cost** (about 52 ms for a 320x180 frame on the CYD) caps animation at about 10 fps; a dirty-rectangle `GUPDATE x,y,w,h` or SPI DMA would help every scene. (High)
+2. **Heap fragmentation after killing task canvases** (17) and the 5K largest block while music plays with a full-stage canvas (26). Smaller music buffers or compacting canvases. (Medium)
+3. **Odd-pixel `GCOPY` shifts** still take the per-pixel path in 4-bit windows (about 6 ms per 320x60 strip). (Medium)
+4. **Names and diagnostics** (25): `ABS` is missing, `MUSIC` functions fail inside expressions, reserved or shadowing variable names (`ti$`, `ln`, `step`) give vague errors, and reported line numbers are x10. (Medium)
+5. **Procedures cannot see global arrays** (7), no one-line `IF ... ELSE` (9), `CONST` after `INCLUDE` (8), `OPTION` ordering (13): small ergonomic fixes that removed lines of boilerplate in every scene. (Low to medium)
+6. **Foreground programs block the REPL** (11, 18): `@SCREEN` capture and uploads fail while a foreground program runs, which forces `STOP`-based test hooks. (Low)
