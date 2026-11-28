@@ -405,6 +405,47 @@ void testCopyMoveDeleteRmdir() {
     std::filesystem::remove_all(root);
 }
 
+void testProgramFileCommands() {
+    const auto unique = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto root = std::filesystem::temp_directory_path() /
+        ("ql32-progfiles-" + std::to_string(unique));
+    std::filesystem::create_directories(root);
+    try {
+        auto storage = std::make_shared<ql32::platform::linux_host::DirectoryStorage>(root);
+        ql32::Interpreter interpreter(storage);
+        std::ostringstream out;
+        const auto run = [&](const std::string& source) {
+            interpreter.execute(source, out);
+        };
+        const auto refused = [&](const std::string& source) {
+            try { run(source); } catch (const std::exception&) { return true; }
+            return false;
+        };
+        storage->writeText("a.txt", "aaa");
+        storage->writeText("b.txt", "bbb");
+        run("f$ = \"a.txt\"\nCOPY f$ TO \"c.txt\"\nMKDIR \"d\"\nMOVE \"c.txt\" TO \"d/\"\n");
+        require(storage->readText("d/c.txt") == "aaa" && !storage->exists("c.txt"),
+                "program COPY/MOVE/MKDIR failed");
+        require(refused("COPY \"a.txt\" TO \"b.txt\""), "program COPY overwrote without FORCE");
+        require(storage->readText("b.txt") == "bbb", "refused COPY changed the target");
+        run("COPY \"a.txt\" TO \"b.txt\" FORCE\n");
+        require(storage->readText("b.txt") == "aaa", "program COPY FORCE failed");
+        require(refused("DELETE \"*.txt\""), "program wildcard DELETE without FORCE");
+        require(refused("RMDIR \"d\""), "program RMDIR of a filled directory without FORCE");
+        run("DELETE \"a.txt\"\nRMDIR \"d\" FORCE\nDELETE \"b.txt\"\n");
+        require(!storage->exists("a.txt") && !storage->exists("d") && !storage->exists("b.txt"),
+                "program DELETE/RMDIR failed");
+        require(refused("DELETE \"missing.txt\""), "program DELETE of a missing file allowed");
+        run("DIR\nCAT \"\"\n");
+        run("DEFine PROCedure copy(a, b)\nPRINT a + b\nEND DEFine\ncopy 1, 2\n");
+    } catch (...) {
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+        throw;
+    }
+    std::filesystem::remove_all(root);
+}
+
 void testFileJobProgress() {
     const auto unique = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto root = std::filesystem::temp_directory_path() /
@@ -514,6 +555,7 @@ int main() {
         testDirectoryStorage();
         testInteractiveFileCommands();
         testCopyMoveDeleteRmdir();
+        testProgramFileCommands();
         testFileJobProgress();
         testLargeDirectoryMemory();
     } catch (const std::exception& error) {
