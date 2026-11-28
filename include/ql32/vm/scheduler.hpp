@@ -47,6 +47,7 @@ struct TaskInfo {
     std::size_t openChannels = 0;
     graphics::TaskViewport viewport{};
     std::string name;
+    bool privileged = false;
 };
 
 struct Services {
@@ -83,6 +84,8 @@ public:
     TaskId launch(std::string source, std::ostream& output, std::string name = {});
     TaskId launchWorker(std::string source, std::ostream& output,
                         std::string name = {});
+    bool setPrivileged(TaskId id);
+    bool isPrivileged(TaskId id) const;
     TaskId launchAndWait(std::string source, std::ostream& output, TaskId parent,
                          std::string name = {});
     // Creates a persistent interactive session. An optional initial program

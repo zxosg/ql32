@@ -796,6 +796,11 @@ starts a task. Its statement form `TASK "path.bas"` reports the new task ID to
 console channel `#0`; `task_id = TASK("path.bas")` returns the ID without
 printing. Add `KTaskWait` to wait for completion:
 `TASK "path.bas", KTaskWait` or `task_id = TASK("path.bas", KTaskWait)`.
+A supervisor (or already privileged) caller may add `KTaskSupervisor` (2) to grant the
+child the supervisor-only commands: `TASKVIEW`, `TILE`, and the statements
+`PRIORITY id, weight`, `SUSPEND id`, `RESUME id`, `SLICE n`, `WINDOWMODE ISOLATED|SHARED`
+and `DEBUGBAR ON|OFF`. Other callers get an error. These statement names are not reserved:
+a variable or user definition with the same name wins.
 Wait mode focuses the child while it runs, then resumes the caller. Child
 failure details are available through `ERR`, `ERR$`, and `ERRX$`. Without wait
 mode, source completion leaves the task at its own interactive prompt with its
