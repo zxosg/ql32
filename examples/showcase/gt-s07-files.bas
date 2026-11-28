@@ -16,6 +16,7 @@ DEFine PROCedure Put(name$, body$)
   WRITE f, body$
   CLOSE f
 END DEFine Put
+TRAP RMDIR "FFS:/gtdemo" FORCE
 r = 0
 Say r, 7, "FILES: sandbox FFS:/gtdemo"
 r = r + 1
