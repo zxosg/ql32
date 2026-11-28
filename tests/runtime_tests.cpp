@@ -1667,6 +1667,19 @@ bool runFails(ql32::Interpreter& interpreter, const std::string& source) {
     return false;
 }
 
+void testReservedWordErrorNamesKeyword() {
+    ql32::Interpreter interpreter;
+    std::string message;
+    try {
+        std::ostringstream out;
+        interpreter.execute("FOR step = 1 TO 3\nNEXT step\n", out);
+    } catch (const ql32::runtime::Error& error) {
+        message = error.what();
+    }
+    require(message.find("'STEP' is a reserved word") != std::string::npos,
+            ("reserved word not named: " + message).c_str());
+}
+
 void testProceduresUseGlobalArrays() {
     ql32::Interpreter interpreter;
     const std::string out = runBasic(interpreter,
@@ -1815,7 +1828,8 @@ int main() {
         testLanguageAdditionsBatch2();
         testKeyConstantNamesReserved();
         testConstOptionAfterDefinitions();
-        testProceduresUseGlobalArrays();
+        testReservedWordErrorNamesKeyword();
+    testProceduresUseGlobalArrays();
         testLanguageAdditionsBatch1();
         testPrintLinesAreChargedToSliceBudget();
         testInterpreterSessions();

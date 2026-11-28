@@ -1338,6 +1338,18 @@ private:
                 tokens_[current_ + 1].kind == Kind::End ||
                 tokens_[current_ + 1].kind == Kind::Identifier);
     }
+    // Names a keyword used where a name is required instead of a bare "expected ...".
+    [[noreturn]] void nameError(const char* expected) const {
+        const Token& token = peek();
+        const std::string text(token.text);
+        if (token.kind != Kind::Number && token.kind != Kind::String && !text.empty() &&
+            std::isalpha(static_cast<unsigned char>(text[0]))) {
+            const std::string message = "'" + text + "' is a reserved word and cannot be used as a name (" +
+                                        expected + ")";
+            error(token, message.c_str());
+        }
+        error(token, expected);
+    }
     [[noreturn]] void error(const Token& token, const char* message) const {
         throw runtime::Error(runtime::ErrorCode::Syntax,
             "line " + std::to_string(currentBasicLine_ != 0 ? currentBasicLine_ : token.line) + ", column " +
@@ -1833,7 +1845,7 @@ private:
     }
     void blockDim() {
         const Token keyword = advance();
-        if (!check(Kind::Identifier)) error(peek(), "expected array name after DIM");
+        if (!check(Kind::Identifier)) nameError("expected array name after DIM");
         const Token name = advance();
         rejectKeyConstantName(name);
         if (constants_.find(name.text) != constants_.end())
@@ -1949,13 +1961,13 @@ private:
         } else {
             error(peek(), "expected PROCEDURE or FUNCTION after DEFINE");
         }
-        if (!check(Kind::Identifier)) error(peek(), "expected definition name");
+        if (!check(Kind::Identifier)) nameError("expected definition name");
         const Token name = advance();
         std::vector<std::string> parameters;
         if (match(Kind::LeftParen)) {
             if (!check(Kind::RightParen)) {
                 do {
-                    if (!check(Kind::Identifier)) error(peek(), "expected parameter name");
+                    if (!check(Kind::Identifier)) nameError("expected parameter name");
                     const Token parameter = advance();
                     rejectKeyConstantName(parameter);
                     if (constants_.find(parameter.text) != constants_.end())
@@ -2001,9 +2013,9 @@ private:
             }
             if (!match(Kind::Local)) break;
             if (localBasicLine != 0) currentBasicLine_ = localBasicLine;
-            if (!check(Kind::Identifier)) error(peek(), "expected local variable name");
+            if (!check(Kind::Identifier)) nameError("expected local variable name");
             do {
-                if (!check(Kind::Identifier)) error(peek(), "expected local variable name");
+                if (!check(Kind::Identifier)) nameError("expected local variable name");
                 const Token local = advance();
                 rejectKeyConstantName(local);
                 if (constants_.find(local.text) != constants_.end())
@@ -2038,7 +2050,7 @@ private:
     }
     void blockFor() {
         const Token keyword = advance();
-        if (!check(Kind::Identifier)) error(peek(), "expected numeric FOR variable");
+        if (!check(Kind::Identifier)) nameError("expected numeric FOR variable");
         const Token variable = advance();
         rejectKeyConstantName(variable);
         if (constants_.find(variable.text) != constants_.end())
@@ -2086,7 +2098,7 @@ private:
             }
             if (!match(Kind::Next)) error(peek(), "expected NEXT for inline FOR");
             const Token nextToken = previous();
-            if (!check(Kind::Identifier)) error(peek(), "expected variable after NEXT");
+            if (!check(Kind::Identifier)) nameError("expected variable after NEXT");
             const Token nextVariable = advance();
             if (nextVariable.text != variable.text)
                 error(nextVariable, "NEXT variable does not match FOR");
@@ -2106,7 +2118,7 @@ private:
         block();
         if (!match(Kind::EndKeyword)) error(peek(), "expected END FOR");
         if (!match(Kind::For)) error(peek(), "expected FOR after END");
-        if (!check(Kind::Identifier)) error(peek(), "expected variable after END FOR");
+        if (!check(Kind::Identifier)) nameError("expected variable after END FOR");
         const Token endVariable = advance();
         if (endVariable.text != variable.text)
             error(endVariable, "END FOR variable does not match FOR");
@@ -2123,7 +2135,7 @@ private:
     }
     void blockRepeat() {
         const Token keyword = advance();
-        if (!check(Kind::Identifier)) error(peek(), "expected REPeat loop name");
+        if (!check(Kind::Identifier)) nameError("expected REPeat loop name");
         const Token name = advance();
         const std::size_t loopId = nextLoopId_++;
         const std::size_t test = code_.size();
@@ -2165,7 +2177,7 @@ private:
         block();
         if (!match(Kind::EndKeyword)) error(peek(), "expected END REPeat");
         if (!match(Kind::Repeat)) error(peek(), "expected REPeat after END");
-        if (!check(Kind::Identifier)) error(peek(), "expected name after END REPeat");
+        if (!check(Kind::Identifier)) nameError("expected name after END REPeat");
         const Token endName = advance();
         if (endName.text != name.text) error(endName, "END REPeat name does not match REPeat");
         const std::size_t tailTest = code_.size();
@@ -2295,7 +2307,7 @@ private:
                 error(keyword, "CONST is only valid in the module preamble");
             if (moduleCodeStarted_)
                 error(keyword, "CONST declarations must precede definitions and executable code");
-            if (!check(Kind::Identifier)) error(peek(), "expected constant name");
+            if (!check(Kind::Identifier)) nameError("expected constant name");
             const Token name = advance();
             if (constants_.find(name.text) != constants_.end() ||
                 definitions_.find(name.text) != definitions_.end() ||
@@ -2474,7 +2486,7 @@ private:
             if (operationName == "IN") {
                 expression();
                 if (!match(Kind::Comma)) error(peek(), "expected ',' before input variable");
-                if (!check(Kind::Identifier)) error(peek(), "expected string variable after IN");
+                if (!check(Kind::Identifier)) nameError("expected string variable after IN");
                 const Token target = advance();
                 if (target.text.empty() || target.text.back() != '$')
                     error(target, "binary IN target must be a string variable ending in '$'");
@@ -2493,14 +2505,14 @@ private:
         }
         if (match(Kind::Next)) {
             const Token keyword = previous();
-            if (!check(Kind::Identifier)) error(peek(), "expected variable after NEXT");
+            if (!check(Kind::Identifier)) nameError("expected variable after NEXT");
             const Token variable = advance();
             emitForNext(keyword, variable, true);
             return;
         }
         if (match(Kind::Exit)) {
             const Token keyword = previous();
-            if (!check(Kind::Identifier)) error(peek(), "expected loop name after EXIT");
+            if (!check(Kind::Identifier)) nameError("expected loop name after EXIT");
             const Token name = advance();
             emitExit(keyword, name);
             return;
@@ -2666,7 +2678,7 @@ private:
                         // prompt followed by destination variable
                     }
                 }
-                if (!check(Kind::Identifier)) error(peek(), "expected INPUT destination variable");
+                if (!check(Kind::Identifier)) nameError("expected INPUT destination variable");
                 do {
                     if (!check(Kind::Identifier))
                         error(peek(), "expected INPUT destination variable");

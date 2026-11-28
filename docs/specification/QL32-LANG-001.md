@@ -379,7 +379,11 @@ The DATA cursor is QL/32-specific and does not claim SMSQ/E conformance yet.
 session to the command prompt. It retains the compiled run and its VM state.
 The direct command `CONTINUE` resumes immediately after that `STOP`, preserving
 variables, procedure locals, loop state, channels, and the DATA cursor. It is
-not a program statement. `CONTINUE` with no saved run is an error. Editing,
+not a program statement. `CONTINUE` with no saved run is an error.
+Worker tasks started with `TASK` are separate sessions and are not cancelled by `STOP`,
+but the stopped foreground run no longer drives them: on the CYD only a few frames were
+observed to run afterwards. A director that wants its tasks to keep animating must stay
+running (for example in a `PAUSE` loop) instead of using `STOP`. Editing,
 loading, deleting, or clearing stored program lines invalidates the saved run;
 direct commands that only change variables do not. `RUN` discards any saved
 run and starts the stored program from its beginning. Reaching the end of a
