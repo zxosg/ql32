@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Grand Tour phase 5: language-features scene (EVAL plotter, recursion, TRAP/RAISE, string SELect, DATA/READ pixel art).
 - Grand Tour phase 4: sound scene (BEEP waveforms plus bundled VTX song with visualiser) and real file-command scene in the director; FILETYPE constants added to the Tenstar `ql32.inc`.
 - Fixed file commands in programs (`COPY`, `MOVE`, `DELETE`, `RMDIR`) silently ending the program on device when the job took more than one slice; Grand Tour scene 7 now runs real file commands (FFS: and SDC:).
 - Grand Tour phase 3: four-tile multitasking scene and a non-blocking UI scene (`IPRINT`, `BUSY`, `ALERT`, `CONFIRM`) with four new tile tasks.
