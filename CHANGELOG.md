@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Grand Tour phase 6: ranked language-gap summary, phase 3-6 test results (CYD and Tenstar full tours, golden 16/16 on both).
 - `GCOPY` within one row (horizontal scrolling) is up to 7.6x faster in 4-bit windows when the pixel shift is even (byte-aligned `memmove`); the Grand Tour parallax scene uses even shifts.
 - Grand Tour phase 5: language-features scene (EVAL plotter, recursion, TRAP/RAISE, string SELect, DATA/READ pixel art).
 - Grand Tour phase 4: sound scene (BEEP waveforms plus bundled VTX song with visualiser) and real file-command scene in the director; FILETYPE constants added to the Tenstar `ql32.inc`.

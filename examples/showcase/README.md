@@ -1,4 +1,4 @@
-# QL/32: The Grand Tour (work in progress)
+# QL/32: The Grand Tour
 
 A guided showcase of QL/32 (plan: `docs/plans/showcase-demo-plan.md`). It is opt-in: it is
 not `startup.bas`.
@@ -30,6 +30,7 @@ RUN
 
 Keys: `SPACE` or `N` next, `P` previous, `Q` quit. Layout is computed at run time, so one
 source serves every board; only the CYD and Tenstar are hardware-verified.
+On boards without audio or an SD card the sound and `SDC:` steps are skipped.
 
 ## Test mode
 
