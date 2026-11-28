@@ -397,6 +397,36 @@ void WindowedService::drawIndexedRow(SessionId session, ChannelId channel,
                                    static_cast<std::int64_t>(count), 1));
 }
 
+void WindowedService::drawPackedImage(SessionId session, ChannelId channel,
+                                      Point topLeft, const std::uint8_t* packed,
+                                      std::uint32_t stride, std::uint32_t width,
+                                      std::uint32_t height,
+                                      std::optional<ColorIndex> key) {
+    if (!packed || width == 0 || height == 0 ||
+        stride < (static_cast<std::uint64_t>(width) + 1u) / 2u)
+        throw std::invalid_argument("bitmap rows are invalid");
+    auto& target = canvas(session, channel);
+    const std::int64_t cw = target.width();
+    const std::int64_t ch = target.height();
+    const std::int64_t x0 = std::max<std::int64_t>(0, -static_cast<std::int64_t>(topLeft.x));
+    const std::int64_t x1 = std::min<std::int64_t>(width, cw - topLeft.x);
+    const std::int64_t y0 = std::max<std::int64_t>(0, -static_cast<std::int64_t>(topLeft.y));
+    const std::int64_t y1 = std::min<std::int64_t>(height, ch - topLeft.y);
+    if (x0 >= x1 || y0 >= y1) return;
+    for (std::int64_t y = y0; y < y1; ++y) {
+        const auto* row = packed + static_cast<std::size_t>(y) * stride;
+        const auto py = static_cast<std::int32_t>(topLeft.y + y);
+        for (std::int64_t x = x0; x < x1; ++x) {
+            const auto byte = row[x / 2];
+            const auto color = static_cast<ColorIndex>((x & 1) == 0 ? byte >> 4 : byte & 0x0F);
+            if (key && color == *key) continue;
+            target.setPixel(static_cast<std::int32_t>(topLeft.x + x), py, color);
+        }
+    }
+    presentRegion(screenRegion(session, channel, topLeft.x + x0, topLeft.y + y0,
+                               x1 - x0, y1 - y0));
+}
+
 void WindowedService::rectangle(SessionId session, Point topLeft,
                                 std::int32_t width, std::int32_t height) {
     rectangle(session, 1, topLeft, width, height);
@@ -810,6 +840,7 @@ void WindowedService::resetWindows(SessionId session) {
 }
 
 void WindowedService::discardSession(SessionId session) {
+    releasePaletteState(session);
     for (auto batch = textOutputBatches_.begin(); batch != textOutputBatches_.end();) {
         if (batch->first.session == session) batch = textOutputBatches_.erase(batch);
         else ++batch;
@@ -949,7 +980,17 @@ void WindowedService::setPaletteColors(
     const auto paletteSize = windowInfo(session).paletteSize;
     if (firstIndex >= paletteSize || colors.size() > paletteSize - firstIndex)
         throw std::out_of_range("palette range exceeds the active palette");
+    if (paletteOwner_ == 0) savedPalette_.assign(palette_.begin(), palette_.end());
+    paletteOwner_ = session;
     std::copy(colors.begin(), colors.end(), palette_.begin() + firstIndex);
+    presentRegion({0, 0, manager_.screenWidth(), manager_.screenHeight()});
+}
+
+void WindowedService::releasePaletteState(SessionId session) {
+    if (paletteOwner_ == 0 || paletteOwner_ != session) return;
+    std::copy(savedPalette_.begin(), savedPalette_.end(), palette_.begin());
+    paletteOwner_ = 0;
+    std::vector<RgbColor>().swap(savedPalette_);
     presentRegion({0, 0, manager_.screenWidth(), manager_.screenHeight()});
 }
 

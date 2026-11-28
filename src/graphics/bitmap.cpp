@@ -62,18 +62,38 @@ std::unique_ptr<IndexedBitmap> IndexedBitmap::open(
         source->size() != HeaderSize + expectedPayload)
         throw std::invalid_argument("QIMG stride or payload size is invalid");
 
-    return std::unique_ptr<IndexedBitmap>(
+    std::vector<std::uint8_t> cache;
+    if (payloadSize <= MaximumCachedBytes) {
+        cache.resize(payloadSize);
+        if (source->readAt(HeaderSize, cache.data(), cache.size()) != cache.size())
+            throw std::invalid_argument("QIMG pixel data is truncated");
+        source.reset();
+    }
+    std::unique_ptr<IndexedBitmap> bitmap(
         new IndexedBitmap(std::move(source), width, height, stride,
                           std::move(palette)));
+    bitmap->cache_ = std::move(cache);
+    return bitmap;
+}
+
+const std::uint8_t* IndexedBitmap::packedRows(
+        std::uint32_t first, std::uint32_t count,
+        std::vector<std::uint8_t>& scratch) const {
+    if (count == 0 || first >= height_ || count > height_ - first)
+        throw std::out_of_range("QIMG row range is outside the image");
+    if (!cache_.empty()) return cache_.data() + static_cast<std::size_t>(first) * stride_;
+    scratch.resize(static_cast<std::size_t>(count) * stride_);
+    const auto offset = HeaderSize + static_cast<std::uint64_t>(first) * stride_;
+    if (source_->readAt(offset, scratch.data(), scratch.size()) != scratch.size())
+        throw std::runtime_error("QIMG pixel data could not be read");
+    return scratch.data();
 }
 
 bool IndexedBitmap::readRow(std::uint32_t row,
                             std::vector<std::uint8_t>& pixels) const {
     if (row >= height_) return false;
-    std::vector<std::uint8_t> packed(stride_);
-    const auto offset = HeaderSize + static_cast<std::uint64_t>(row) * stride_;
-    if (source_->readAt(offset, packed.data(), packed.size()) != packed.size())
-        throw std::runtime_error("QIMG pixel data could not be read");
+    std::vector<std::uint8_t> scratch;
+    const auto* packed = packedRows(row, 1, scratch);
     pixels.resize(width_);
     for (std::uint32_t x = 0; x < width_; ++x) {
         const auto byte = packed[x / 2u];

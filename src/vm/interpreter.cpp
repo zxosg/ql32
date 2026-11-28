@@ -2937,6 +2937,45 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     }
                     break;
                 }
+                if (instruction.name == "IMAGEPALETTE" && !instruction.expectsValue) {
+                    if (!graphics_)
+                        throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                    "graphics service unavailable");
+                    const auto integerArgument = [&](std::size_t index, const char* description,
+                                                     std::uint32_t maximum) {
+                        const auto* number = std::get_if<double>(&arguments[index]);
+                        if (!number) runtimeError(instruction, "numeric value required");
+                        if (!std::isfinite(*number) || std::trunc(*number) != *number ||
+                            *number < 0 || *number > maximum)
+                            runtimeError(instruction, description);
+                        return static_cast<std::uint32_t>(*number);
+                    };
+                    const auto handle = integerArgument(0,
+                        "bitmap handle must be a positive integer",
+                        std::numeric_limits<std::uint32_t>::max());
+                    if (handle == 0)
+                        runtimeError(instruction, "bitmap handle must be a positive integer");
+                    const auto& imagePalette = bitmapRegistry_.get(
+                        static_cast<graphics::BitmapHandle>(handle)).palette();
+                    const auto paletteSize = graphics_->windowInfo(session_id_).paletteSize;
+                    const std::uint32_t first = arguments.size() > 1 ?
+                        integerArgument(1, "palette start index must be an integer in range", 255) : 0;
+                    const std::uint32_t count = arguments.size() > 2 ?
+                        integerArgument(2, "palette count must be from 1 to 16", 16) :
+                        static_cast<std::uint32_t>(imagePalette.size());
+                    if (count == 0 || count > imagePalette.size() ||
+                        first >= paletteSize || count > paletteSize - first)
+                        runtimeError(instruction, "palette range exceeds the active palette");
+                    std::vector<graphics::RgbColor> colors;
+                    colors.reserve(count);
+                    // Image colour i goes to display index first+i.
+                    for (std::uint32_t index = 0; index < count; ++index)
+                        colors.push_back({imagePalette[index][0], imagePalette[index][1],
+                                          imagePalette[index][2]});
+                    graphics_->setPaletteColors(session_id_,
+                        static_cast<std::uint16_t>(first), colors);
+                    break;
+                }
                 if (instruction.name == "PALETTE") {
                     if (!graphics_)
                         throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
@@ -3143,6 +3182,47 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                         const auto bitmapHandle = static_cast<graphics::BitmapHandle>(handle);
                         const auto& bitmap = bitmapRegistry_.get(bitmapHandle);
                         const auto info = bitmap.info();
+                        std::optional<graphics::ColorIndex> transparent;
+                        if (arguments.size() > 3) {
+                            const auto index = integerArgument(3,
+                                "transparent palette index must be an integer from 0 to 15");
+                            if (index < 0 || index > 15)
+                                runtimeError(instruction,
+                                    "transparent palette index must be from 0 to 15");
+                            transparent = static_cast<graphics::ColorIndex>(index);
+                        }
+                        const bool mapped = !instruction.extra().parameters.empty() &&
+                            instruction.extra().parameters[0] == "MAP";
+                        if (!mapped) {
+                            // Raw index copy: one present for a cached image, one per
+                            // band of rows for a streamed one.
+                            std::vector<std::uint8_t> scratch;
+                            if (bitmap.cached()) {
+                                graphics_->drawPackedImage(session_id_, channel, destination,
+                                    bitmap.packedRows(0, info.height, scratch), bitmap.stride(),
+                                    info.width, info.height, transparent);
+                            } else {
+                                const std::uint32_t band = std::max<std::uint32_t>(
+                                    1, 2048u / bitmap.stride());
+                                graphics_->beginPresentationBatch(session_id_);
+                                try {
+                                    for (std::uint32_t y = 0; y < info.height; y += band) {
+                                        const auto rows = std::min(band, info.height - y);
+                                        const auto rowY = static_cast<std::int64_t>(destination.y) + y;
+                                        const auto* packed = bitmap.packedRows(y, rows, scratch);
+                                        if (rowY < std::numeric_limits<std::int32_t>::min() ||
+                                            rowY > std::numeric_limits<std::int32_t>::max()) continue;
+                                        graphics_->drawPackedImage(session_id_, channel,
+                                            {destination.x, static_cast<std::int32_t>(rowY)},
+                                            packed, bitmap.stride(), info.width, rows, transparent);
+                                    }
+                                } catch (...) {
+                                    try { graphics_->endPresentationBatch(session_id_); } catch (...) {}
+                                    throw;
+                                }
+                                graphics_->endPresentationBatch(session_id_);
+                            }
+                        } else {
                         const auto paletteSize = graphics_->windowInfo(session_id_, channel).paletteSize;
                         std::array<graphics::ColorIndex, 16> paletteMap{};
                         for (std::size_t sourceIndex = 0;
@@ -3165,19 +3245,12 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                 }
                             }
                         }
-                        std::optional<graphics::ColorIndex> transparent;
-                        if (arguments.size() > 3) {
-                            const auto index = integerArgument(3,
-                                "transparent palette index must be an integer from 0 to 15");
-                            if (index < 0 || index > 15)
-                                runtimeError(instruction,
-                                    "transparent palette index must be from 0 to 15");
-                            transparent = static_cast<graphics::ColorIndex>(index);
-                        }
                         std::vector<std::uint8_t> row;
-                        for (std::uint32_t y = 0; y < info.height; ++y) {
-                            if (!bitmap.readRow(y, row))
-                                runtimeError(instruction, "QIMG row is unavailable");
+                        if (!bitmap.cached()) {
+                            for (std::uint32_t y = 0; y < info.height; ++y) {
+                                if (!bitmap.readRow(y, row))
+                                    runtimeError(instruction, "QIMG row is unavailable");
+                            }
                         }
                         graphics_->beginPresentationBatch(session_id_);
                         try {
@@ -3204,6 +3277,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                             throw;
                         }
                         graphics_->endPresentationBatch(session_id_);
+                        }
                     } else if (instruction.name == "FONT" || instruction.name == "GFONT") {
                         const auto handle = integerArgument(0,
                             "font handle must be a positive integer");
@@ -3416,7 +3490,28 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                         runtimeError(instruction, label);
                     return static_cast<std::uint64_t>(*number);
                 };
-                if (instruction.name == "LOADIMAGE") {
+                if (instruction.name == "IMAGECOLORS" || instruction.name == "IMAGEPALETTE") {
+                    const auto handle = integerArgument(0,
+                        "bitmap handle must be a positive integer", 1,
+                        std::numeric_limits<std::uint32_t>::max());
+                    try {
+                        const auto& bitmap = bitmapRegistry_.get(
+                            static_cast<graphics::BitmapHandle>(handle));
+                        if (instruction.name == "IMAGECOLORS") {
+                            pushValue(static_cast<double>(bitmap.palette().size()));
+                        } else {
+                            const auto index = integerArgument(1,
+                                "image palette index must be from 0 to 15", 0,
+                                bitmap.palette().size() - 1);
+                            const auto& color = bitmap.palette()[index];
+                            pushValue(static_cast<double>(
+                                (static_cast<std::uint32_t>(color[0]) << 16) |
+                                (static_cast<std::uint32_t>(color[1]) << 8) | color[2]));
+                        }
+                    } catch (const std::invalid_argument& error) {
+                        runtimeError(instruction, error.what());
+                    }
+                } else if (instruction.name == "LOADIMAGE") {
                     const auto* path = std::get_if<std::string>(&arguments[0]);
                     if (!path) runtimeError(instruction, "image path must be a string");
                     try {
@@ -3474,6 +3569,10 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     const auto* query = std::get_if<std::string>(&arguments[0]);
                     if (!query) runtimeError(instruction,
                         "capability query must be a string");
+                    if (*query == "image.rawblit") {
+                        pushValue(1.0);
+                        break;
+                    }
                     if (const auto property = systemInfo_->property(*query)) {
                         pushValue(static_cast<double>(*property));
                         break;

@@ -265,7 +265,9 @@ All entries in this subsection require a graphics display service `[DISPLAY]`.
 | `FONT` | `FONT [#channel,] handle, style` | Selects a normal text-output font and style flags. Handle `0` with style `0` restores the platform default. `[DISPLAY]` | `FONT KFontDefault, 0` |
 | `GFONT` | `GFONT [#window,] handle, style` | Selects the graphics `TEXT` font and style. Handle `0` with style `0` restores the platform default. `[DISPLAY]` | `GFONT KFontDefault, 0` |
 | `UNLOADFONT` | `UNLOADFONT handle` | Releases a loaded font. `[DISPLAY]` | `UNLOADFONT font%` |
-| `BLIT` | `BLIT [#window,] image%, x, y[, transparentIndex]` | Draws a QIMG indexed bitmap at pixel coordinates; the optional palette index is transparent. `[DISPLAY]` | `BLIT logo%, 20, 12, 0` |
+| `BLIT` | `BLIT [MAP] [#window,] image%, x, y[, transparentIndex]` | Draws a QIMG indexed bitmap by copying its indices unchanged (raw); the optional index is transparent. Load the image palette first with `IMAGEPALETTE`. `BLIT MAP` maps colours to the nearest display colour (old behaviour). Small images are cached in RAM. `CAPABILITY("image.rawblit")` is 1. `[DISPLAY]` | `IMAGEPALETTE logo%` / `BLIT logo%, 20, 12, 0` |
+| `IMAGEPALETTE` | `IMAGEPALETTE image%[, first, count]` / `c = IMAGEPALETTE(image%, i)` | Statement: loads the image palette into display entries `first..` (default all 16 from 0); the display palette is shared and restored when the program ends. Function: packed `0xRRGGBB` of image colour `i`, usable with `PALETTE`. `[DISPLAY]` | `IMAGEPALETTE logo%, 8, 8` |
+| `IMAGECOLORS` | `n% = IMAGECOLORS(image%)` | Number of palette entries in the image (16). `[DISPLAY]` | `n% = IMAGECOLORS(logo%)` |
 | `GCOPY` | `GCOPY [#window,] sx, sy, w, h, dx, dy[, op[, fill]]` | QL/32-specific. Copies a pixel rectangle within a window, clipped, overlap-safe. `op` on palette indices: 0 copy, 1 OR, 2 XOR, 3 AND-NOT (`d & ~s`). Nonzero `fill` paints the vacated source area with PAPER. Mirrored like other drawing commands. `[DISPLAY]` | `GCOPY 0,1,128,63,0,0,0,1` |
 | `UNLOADIMAGE` | `UNLOADIMAGE handle` | Releases a session-owned bitmap and its open file handle. `[DISPLAY]` | `UNLOADIMAGE logo%` |
 

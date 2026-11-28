@@ -629,12 +629,46 @@ void testIndexedBitmapLoadBlitAndRelease() {
     auto remappedGraphics = std::make_shared<WindowedService>(
         24, 16, std::make_shared<CapturingPresenter>());
     ql32::Interpreter remapped(remappedStorage, {}, {}, remappedGraphics);
-    remapped.execute("image = LOADIMAGE(\"sprite.qimg\")\nBLIT image,0,0\n", output);
+    remapped.execute("image = LOADIMAGE(\"sprite.qimg\")\nBLIT MAP image,0,0\n"
+                     "BLIT image,0,4\n", output);
     const auto remappedWindows = remappedGraphics->windowManager().compositionOrder();
     const auto& remappedCanvas = remappedGraphics->windowManager().canvas(
         remappedWindows.front().id);
     require(remappedCanvas.pixel(0, 0) == 2,
             "QIMG embedded palette color was not mapped to the closest display color");
+    require(remappedCanvas.pixel(0, 4) == 1,
+            "raw BLIT mapped colours instead of copying indices");
+
+    {
+        auto paletteGraphics = std::make_shared<WindowedService>(
+            24, 16, std::make_shared<CapturingPresenter>());
+        ql32::Interpreter palette(remappedStorage, {}, {}, paletteGraphics);
+        std::ostringstream text;
+        palette.execute(
+            "image = LOADIMAGE(\"sprite.qimg\")\n"
+            "PRINT #0,IMAGECOLORS(image);IMAGEPALETTE(image,1);IMAGEPALETTE(image,2)\n"
+            "PRINT #0,CAPABILITY(\"image.rawblit\")\n"
+            "IMAGEPALETTE image,4,3\n"
+            "PRINT #0,GPALETTE$(4);GPALETTE$(5);GPALETTE$(3)\n", text);
+        require(text.str() == "161671168016711680\n1\n#000000#FF0000#FF00FF\n",
+                "IMAGEPALETTE function or statement produced unexpected values");
+        const auto session = palette.graphicsSessionId();
+        const auto edited = paletteGraphics->paletteColor(session, 5);
+        require(edited.red == 255 && edited.green == 0, "IMAGEPALETTE did not edit the palette");
+        paletteGraphics->releasePaletteState(session + 1);
+        require(paletteGraphics->paletteColor(session, 5).red == 255,
+                "another session restored the palette");
+        paletteGraphics->releasePaletteState(session);
+        const auto restored = paletteGraphics->paletteColor(session, 5);
+        require(!(restored.red == 255 && restored.green == 0 && restored.blue == 0),
+                "owning session's palette was not restored at release");
+        bool badRange = false;
+        try { palette.execute("IMAGEPALETTE image,15,3\n", text); }
+        catch (const std::runtime_error& error) {
+            badRange = std::string(error.what()).find("palette range") != std::string::npos;
+        }
+        require(badRange, "IMAGEPALETTE accepted a range beyond the display palette");
+    }
 
     auto legacyQimg = makeTestQimg(3, 2, {0x12, 0x30, 0x40, 0x60});
     legacyQimg[4] = 1;
@@ -648,6 +682,23 @@ void testIndexedBitmapLoadBlitAndRelease() {
                          std::string::npos;
     }
     require(legacyRejected, "QIMG v1 was accepted after the format moved to v2");
+}
+
+void testStreamedRawBlitClipsAndKeys() {
+    // 130x64 is above the RAM-cache threshold, so rows stream from storage.
+    std::vector<std::uint8_t> rows(65u * 64u, 0x23);
+    rows[0] = 0x03;
+    auto storage = std::make_shared<BitmapTestStorage>(makeTestQimg(130, 64, rows));
+    auto presenter = std::make_shared<CapturingPresenter>();
+    auto graphics = std::make_shared<WindowedService>(24, 16, presenter);
+    ql32::Interpreter interpreter(storage, {}, {}, graphics);
+    std::ostringstream output;
+    interpreter.execute("image = LOADIMAGE(\"sprite.qimg\")\nBLIT image,-1,-2,0\n", output);
+    const auto windows = graphics->windowManager().compositionOrder();
+    const auto& canvas = graphics->windowManager().canvas(windows.front().id);
+    require(canvas.pixel(0, 0) == 3 && canvas.pixel(1, 0) == 2 && canvas.pixel(23, 15) == 2,
+            "streamed raw BLIT copied or clipped indices incorrectly");
+    require(presenter->presentCount == 1, "streamed BLIT presented more than once");
 }
 
 void testSuperBasicLineCursorForms() {
@@ -3137,6 +3188,7 @@ int main() {
     testProgrammableGlobalPalette();
     testProgramControlledPaletteTransforms();
     testIndexedBitmapLoadBlitAndRelease();
+    testStreamedRawBlitClipsAndKeys();
     testCanvasCopyRectMatchesModelForAllDepthsAndOps();
     testGcopyScrollsTextListSmoothly();
     testGcopyForwardedToMirrorDestinations();

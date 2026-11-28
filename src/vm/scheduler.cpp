@@ -853,6 +853,8 @@ bool SessionScheduler::tick() {
         try {
             services_.graphics->resetUpdateState(
                 current.interpreter->graphicsSessionId());
+            services_.graphics->releasePaletteState(
+                current.interpreter->graphicsSessionId());
         } catch (...) {
             // Returning control to the console must survive display failures.
         }
@@ -1058,6 +1060,8 @@ bool SessionScheduler::cancel(TaskId id) {
         if (task->programExecutionActive && services_.graphics && task->interpreter) {
             try {
                 services_.graphics->resetUpdateState(
+                    task->interpreter->graphicsSessionId());
+                services_.graphics->releasePaletteState(
                     task->interpreter->graphicsSessionId());
             } catch (...) {
                 // Cancellation must still release the session if presentation fails.
