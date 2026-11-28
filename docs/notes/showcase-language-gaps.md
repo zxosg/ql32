@@ -22,7 +22,7 @@ Running log. Each entry: gap, workaround, cost, suggested change, priority (H/M/
 | 16 | `TEXT` in the director is clipped near 160 px (about 31 characters of font 1) whenever tiles exist, although the same long string draws in full from the REPL | Captions kept to 30 characters | Terse captions | Investigate clipping of `TEXT` after `TASKVIEW`/task start | M |
 | 17 | Killing task canvases leaves the heap fragmented: after scenes 1-3 free is 136K again but the largest block is 28-30K, so a later 28.8K canvas fails ("have 75464 free, 28660 largest") | Run scenes from a clean reset in tests; heap order (large canvases first) in the tour | A real risk for the sequential tour on the CYD | Compacting allocator or fixed canvas pool; tracked for Phase 6 | H |
 | 18 | After `STOP` in a foreground program, task windows are effectively frozen (only a few frames ran), so screenshot mode must `PAUSE` before `STOP` | `holdScene` now waits 6 s then stops | Test hook complexity | Document `STOP` semantics for running tasks | L  **Documented**: spec STOP section. |
-| 19 | GCOPY-based scrolling costs about 120 ms per 3-layer frame on the CYD (320x180) | Single-pixel-step scrolling, 4/2/1 px per layer | About 8 fps parallax on the CYD | Accelerate `GCOPY` (DMA / fewer present passes) | M |
+| 19 | GCOPY-based scrolling costs about 120 ms per 3-layer frame on the CYD (320x180) | Single-pixel-step scrolling, 4/2/1 px per layer | About 8 fps parallax on the CYD | Accelerate `GCOPY` (DMA / fewer present passes) | M | **Investigated**: on the CYD a 320x60 `GCOPY` took about 14 ms in 4-bit windows because a same-row overlapping scroll fell into the per-pixel path; overlapping forward copies with an even pixel shift now use `memmove` (1.9 ms, 7.6x). Odd shifts are still per-pixel (about 6 ms). A full-frame present costs about 52 ms and is now the floor (frame with 3 GCOPY: 97 ms -> 58 ms). The parallax scene uses even shifts (2/4/6 px). **Update:** odd shifts now use a nibble-shift path too (14.6 ms -> 2.7 ms per 320x60 strip on the CYD), and `GUPDATE` after `GUPDATE 0` presents only the changed rectangle (small-change frame 55 ms -> 3 ms).
 | 20 | `DIM a(2), b(2)` (several arrays in one `DIM`) is a syntax error ("expected end of statement") | One `DIM` per array | One failed upload per tile to diagnose | Accept comma lists in `DIM` | M | **Fixed** in #91.
 | 21 | Investigation of entry 16: not a `TEXT` clipping bug. A task's canvas is a separate window composited over the director's, and director drawing issued after `TASK`/`TASKVIEW` is hidden or cut at the task window edge (CYD: right half hidden after `TASK`, text issued after `TASKVIEW` invisible) | Captions are drawn by a task tile (scene 5 info tile), not by the director | A tile of RAM (about 17K on the CYD) per caption | Document window layering; let the supervisor draw above task windows or provide a caption/overlay command | M | **Documented** in #92.
 | 22 | `ALERT`/`CONFIRM` block the calling session only (as designed), so autorun cannot dismiss them; the director skips them when `autoSecs > 0` and uses `IPRINT`/`BUSY` toasts | Interactive-only dialogs | Scene 6 differs between autorun and interactive | Provide a test-only auto-answer hook | L | **Documented** in #92.
@@ -34,3 +34,32 @@ Running log. Each entry: gap, workaround, cost, suggested change, priority (H/M/
 - Workaround: scene 7 (`gt-s07-files.bas`) does program file I/O and lists the shell commands as text. It cannot delete its `FFS:/gtdemo.txt`.
 - Suggested change: allow file commands in programs (or a `SHELL "cmd"` statement), with FORCE required since programs never prompt.
 - Priority: high. **Fixed** in #90 (file commands are program statements; FORCE required). A follow-up fixed program jobs that never resumed on device (scene 7 now uses real COPY/MOVE/DELETE/RMDIR, FFS: and SDC:).
+
+## 25. Reserved or shadowing names fail with unhelpful errors
+
+- Gap: `ti$` (reserved) and `ln`, `ps` (`ln` collides with the `LN` function) as variable names give "expected assignment or PRINT" or "function call must be used as a value"; `ABS` does not exist; `MUSIC TITLE$()`, `MUSIC LEN()`, `MUSIC POS()` cannot be used inside larger expressions.
+- Workaround: other variable names, `v * v` instead of `ABS`, MUSIC values assigned to variables first.
+- Cost: a few debug cycles on device (errors report the line number x10, e.g. "line 690" for line 69).
+- Suggested change: add `ABS`, allow MUSIC functions in expressions, report real line numbers and name the reserved word.
+- Priority: medium.
+- **Line numbers**: not a defect. `LOAD` of unnumbered source assigns stored numbers 10, 20, 30..., which errors and `LIST` report (file line 69 = 690); running a file directly reports physical lines. Documented in the reference (`LOAD`); `RENUMBER 1, 1` aligns them.
+- **Update**: `ABS`/`SGN` added (#104). MUSIC readbacks already work inside expressions on current main (regression test added). `ti$` and `ps` no longer fail on main. Misusing a built-in function name as a variable (`ln=3`, `PRINT ln`) now reports "'LN' is a built-in function ...".
+
+## 26. Memory with music on the CYD
+
+- Gap: a full-stage 320x180 canvas plus music leaves largest block about 5K (`failedalloc=1`).
+- Workaround: the sound scene uses a 320x120 canvas (largest about 9K, free 46K during playback, `failedalloc=0`).
+- Suggested change: smaller internal music buffers or lazily freed canvases. Priority: medium.
+
+## Ranked summary (end of The Grand Tour)
+
+Fixed during the project (merged): 2 and 3 (display and truthful capability queries), 4 (serial arrows), 1, 5, 6 and 23 (task grants, `arg$`), 10 and 15 (RECT watchdog), 14 (math functions), 20 to 24 (multi-array DIM, file commands in programs, docs), 19 (aligned `GCOPY` fast path).
+
+Still open, most valuable first:
+
+1. **Per-frame present cost** (about 52 ms for a full 320x180 frame on the CYD): `GUPDATE` now presents only the changed rectangle, so small-change frames cost about 3 ms; full-screen scrolls still pay the full cost (about 41 ms for 320x180). SPI DMA would help those. (Partly fixed)
+2. **Heap fragmentation after killing task canvases** (17) and the 5K largest block while music plays with a full-stage canvas (26). Smaller music buffers or compacting canvases. (Medium)
+3. ~~Odd-pixel `GCOPY` shifts~~ fixed: nibble-shift path, 2.7 ms per 320x60 strip.
+4. **Names and diagnostics** (25): `ABS` is missing, `MUSIC` functions fail inside expressions, reserved or shadowing variable names (`ti$`, `ln`, `step`) give vague errors, and reported line numbers are x10. (Medium)
+5. **Procedures cannot see global arrays** (7), no one-line `IF ... ELSE` (9), `CONST` after `INCLUDE` (8), `OPTION` ordering (13): small ergonomic fixes that removed lines of boilerplate in every scene. (Low to medium)
+6. **Foreground programs block the REPL** (11, 18): `@SCREEN` capture and uploads fail while a foreground program runs, which forces `STOP`-based test hooks. (Low)

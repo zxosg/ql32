@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `GUPDATE` after `GUPDATE 0` now presents only the union of the regions changed since updates were switched off (no change: no present), instead of the whole screen; a small-change frame on the CYD drops from about 55 ms to 3 ms. `GCOPY` odd-pixel shifts in 4-bit windows use a nibble-shift path (14.6 ms -> 2.7 ms per 320x60 strip on the CYD).
+- Grand Tour phase 6: ranked language-gap summary, phase 3-6 test results (CYD and Tenstar full tours, golden 16/16 on both).
+- `GCOPY` within one row (horizontal scrolling) is up to 7.6x faster in 4-bit windows when the pixel shift is even (byte-aligned `memmove`); the Grand Tour parallax scene uses even shifts.
+- Grand Tour phase 5: language-features scene (EVAL plotter, recursion, TRAP/RAISE, string SELect, DATA/READ pixel art).
+- Grand Tour phase 4: sound scene (BEEP waveforms plus bundled VTX song with visualiser) and real file-command scene in the director; FILETYPE constants added to the Tenstar `ql32.inc`.
 - Fixed file commands in programs (`COPY`, `MOVE`, `DELETE`, `RMDIR`) silently ending the program on device when the job took more than one slice; Grand Tour scene 7 now runs real file commands (FFS: and SDC:).
 - Grand Tour phase 3: four-tile multitasking scene and a non-blocking UI scene (`IPRINT`, `BUSY`, `ALERT`, `CONFIRM`) with four new tile tasks.
 - Fixed heap corruption (seen as `TG1WDT_SYS_RESET` with several tasks) when a filled `RECT` lay entirely outside a task's window.
@@ -13,6 +18,10 @@
 - `HEAP STATS` reports internal and PSRAM free/largest (`ifree`, `ilargest`, `psfree`, `pslargest`); new `ql32_tenstar_esp32s3_diag` env; Tenstar hardware test report `docs/test-results/tenstar-hardware-2026-11-28.md`; `examples/stress/bench.bas`.
 - `examples/startup/startup.bas`: boot splash (large QL32 title; version, free memory and platform in the small font) that stays on screen after boot (held as a frozen image, ~40K, reclaimed automatically under memory pressure). Copy it to `FFS:/startup.bas` to run at boot. One shared source: layout is computed at run time from window size and font metrics so it is centred on every default resolution (host-tested at six sizes; only the CYD is hardware-verified). See `examples/startup/README.md`.
 
+- Build: root `ql32.inc` is the single source of truth. `tools/sync_ql32_inc.py` (PlatformIO pre-script for every environment, and CMake configure) regenerates `data/ql32.inc` and the Tenstar board copy; the copies stay committed so `pio run -t uploadfs` works on a clean checkout, and the drift ctests remain.
+- Fix: the Tenstar board and `data/` copies of `ql32.inc` had drifted from the root file (missing `KSys*`, `KCapability*`, `KFont*` constants); they are synchronised and two ctests keep them identical.
+- Errors: using a built-in function name as a variable (`ln=3`, `PRINT ln`) names the function and the cause.
+- Language: `ABS(x)` and `SGN(x)`;
 - Language: `SQRT`, `LN`, `EXP`, `ATAN`; `CAPABILITY("display.width"/"display.height"/"display.depth")` numeric display properties; truthful `CAPABILITY("audio")` and `CAPABILITY("sdc")` on every profile.
 - `examples/showcase/`: "The Grand Tour" framework (phase 1): director with run-time layout library, block-letter title, tiled worker scenes via `TASKVIEW`, keys N/space, P, Q, and a hands-free test mode. See `examples/showcase/README.md`.
 - `examples/showcase/`: Grand Tour phase 2 scenes: palette cycling, fonts with a `GCOPY` scroller, binary64 versus binary32 math twins, and a procedural parallax.

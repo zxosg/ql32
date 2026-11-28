@@ -1637,7 +1637,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 if (instruction.name == "SIN" || instruction.name == "COS" ||
                     instruction.name == "SQRT" || instruction.name == "LN" ||
                     instruction.name == "EXP" || instruction.name == "ATAN" ||
-                    instruction.name == "INT") {
+                    instruction.name == "INT" || instruction.name == "ABS" ||
+                    instruction.name == "SGN") {
                     const auto* number = std::get_if<double>(&arguments[0]);
                     if (!number) runtimeError(instruction, "numeric value required");
                     if (!std::isfinite(*number))
@@ -1653,6 +1654,10 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                             std::cos(*number);
                     else if (instruction.name == "INT")
                         result = std::floor(*number);
+                    else if (instruction.name == "ABS")
+                        result = std::fabs(*number);
+                    else if (instruction.name == "SGN")
+                        result = *number > 0 ? 1 : (*number < 0 ? -1 : 0);
                     else {
                         if (instruction.name == "SQRT" && *number < 0)
                             runtimeError(instruction, "SQRT argument must not be negative");

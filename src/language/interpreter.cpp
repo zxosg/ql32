@@ -235,7 +235,7 @@ constexpr std::string_view builtinFunctions[] = {
     "GORIGINX", "GORIGINY", "GROTATION", "GPALETTESIZE", "GPALETTE$", "GX", "GY",
     "LOADFONT", "GETFONT", "LOADIMAGE", "SYSINFO$", "CAPABILITY",
     "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER", "BRIGHTNESS", "ARG$",
-    "FILETYPE", "FSIZE", "FILENAME$", "FILEDIR$", "FILEEXT$", "FILEBASE$",
+    "ABS", "SGN", "FILETYPE", "FSIZE", "FILENAME$", "FILEDIR$", "FILEEXT$", "FILEBASE$",
     "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$"
 };
 
@@ -488,7 +488,8 @@ std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "SIN" || instruction.name == "COS" ||
         instruction.name == "SQRT" || instruction.name == "LN" ||
         instruction.name == "EXP" || instruction.name == "ATAN" ||
-        instruction.name == "INT") return {1, true};
+        instruction.name == "INT" || instruction.name == "ABS" ||
+        instruction.name == "SGN") return {1, true};
     if (instruction.name == "RND") return {0, true};
     if (instruction.name == "CPUFREQ") return {0, true};
     if (instruction.name == "INSTR") return {2, true};
@@ -858,7 +859,7 @@ private:
             (peek() == '(' ||
              (upper != "TICKS" && upper != "TIMER" && upper != "MIN" && upper != "MAX" &&
               upper != "CLAMP" && upper != "INSTR" && upper != "BRIGHTNESS" && upper != "ARG$" &&
-              upper != "FILETYPE" && upper != "FSIZE" && upper != "FILENAME$" &&
+              upper != "ABS" && upper != "SGN" && upper != "FILETYPE" && upper != "FSIZE" && upper != "FILENAME$" &&
               upper != "FILEDIR$" && upper != "FILEEXT$" && upper != "FILEBASE$")))
             return Token(Kind::BuiltinFunction, keep(upper), line_, column);
         const Keyword* matched = nullptr;
@@ -2866,8 +2867,12 @@ private:
             emitCall(name, arguments, false);
             return;
         }
-        if (check(Kind::BuiltinFunction))
-            error(peek(), "function call must be used as a value");
+        if (check(Kind::BuiltinFunction)) {
+            const Token fn = peek();
+            if (tokens_.has(current_ + 1) && tokens_[current_ + 1].kind == Kind::Equal)
+                error(fn, ("'" + fn.text + "' is a built-in function and cannot be used as a variable name").c_str());
+            error(fn, ("function call must be used as a value: '" + fn.text + "' is a built-in function").c_str());
+        }
         if (check(Kind::Identifier) && (arrays_.find(peek().text) != arrays_.end() || isCurrentParameter(peek().text) ||
                                         assignsToUndeclaredArray()) &&
             tokens_.has(current_ + 1) && tokens_[current_ + 1].kind == Kind::LeftParen) {
@@ -3181,7 +3186,7 @@ private:
                     emitCall(t, 0, true);
                     return;
                 }
-                error(t, "built-in function requires parentheses");
+                error(t, ("'" + t.text + "' is a built-in function and requires parentheses; it cannot be used as a variable name").c_str());
             }
             const std::size_t arguments = callArguments();
             emitCall(t, arguments, true);
@@ -3553,6 +3558,12 @@ void Interpreter::abortExecution() noexcept {
     clearFileJob();
     closeExecutionChannels();
     requestedPauseDurationMs_ = 0;
+    // A break must leave a visible prompt and silence: music is session-owned
+    // output, and program-defined windows would hide the console.
+    try {
+        if (music_) music_->stopSession(task_id_ != 0 ? task_id_ : session_id_);
+        if (graphics_) graphics_->resetWindows(session_id_);
+    } catch (...) { /* Break must always return to the prompt. */ }
 }
 
 std::string Interpreter::takePendingRunSource() noexcept {

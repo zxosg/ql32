@@ -284,7 +284,7 @@ Run Linux contract tests under constrained budgets before embedded integration. 
 
 Profile RAM budgets remain provisional until these measurements are accepted; do not claim board support merely because host tests pass. Keep the preferred CYD profile `esp32_2432s028_spiffs`; do not change storage profiles or flash a board as part of documenting this proposal.
 
-Implementation must synchronize the public constants in `ql32.inc`, `data/ql32.inc`, board copies where applicable, and the language/API/VM specifications. The implementation updates the common include copies and the language/API/VM documents. Board runtime memory and latency measurements remain pending; a build does not establish hardware acceptance.
+Implementation must update the public constants in the root `ql32.inc` (the single source; `data/ql32.inc` and the Tenstar board copy are generated from it by `tools/sync_ql32_inc.py` during PlatformIO and CMake builds, so commit the regenerated copies), and the language/API/VM specifications. The implementation updates the common include copies and the language/API/VM documents. Board runtime memory and latency measurements remain pending; a build does not establish hardware acceptance.
 
 ## 8. Reference rationale and deferred work
 

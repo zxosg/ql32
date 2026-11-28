@@ -433,6 +433,25 @@ void testGraphicsUpdateCommandDispatch() {
             "GUPDATE modes or explicit flush were dispatched in the wrong order");
 }
 
+void testBreakRestoresDefaultWindowsAndConsole() {
+    auto presenter = std::make_shared<CapturingPresenter>();
+    auto graphics = std::make_shared<WindowedService>(32, 24, presenter);
+    graphics->setDefaultWindowBounds(0, {0, 18, 32, 6});
+    Rect consoleBounds{};
+    graphics->setConsoleBoundsCallback([&](Rect bounds) { consoleBounds = bounds; });
+    ql32::Interpreter interpreter({}, {}, {}, graphics);
+    std::ostringstream output;
+    interpreter.execute("WINDOW #1,0,0,32,24\nINK 2\nPLOT 3,3\nWINDOW #0,0,16,32,8\n", output);
+    require(consoleBounds.height == 8, "test setup did not shrink the console");
+    interpreter.abortExecution();
+    require(consoleBounds.y == 18 && consoleBounds.height == 6,
+            "break did not restore the default console bounds");
+    const auto& frame = presenter->lastFrame;
+    bool kept = false;
+    for (const auto px : frame.pixels) kept = kept || px != 0;
+    require(kept, "break cleared the program's picture");
+}
+
 void testGupdateOffSuppressesVmDrawingUntilExplicitUpdate() {
     auto presenter = std::make_shared<CapturingPresenter>();
     auto graphics = std::make_shared<WindowedService>(32, 24, presenter);
@@ -2637,6 +2656,41 @@ void testDisplayShrinkClipsDeferredConsoleDamage() {
             "display shrink left stale geometry or deferred damage");
 }
 
+void testGupdateOffPresentsOnlyChangedRegion() {
+    struct Recorder final : ql32::graphics::FramePresenter {
+        std::vector<Rect> regions;
+        int full = 0;
+        void present(const ql32::graphics::Frame&) override { ++full; }
+        bool presentRows(std::uint32_t, std::uint32_t, const std::array<RgbColor, 256>&,
+                         const RowProvider&) override { ++full; return true; }
+        bool presentRowsRegion(std::uint32_t, std::uint32_t, const std::array<RgbColor, 256>&,
+                               Rect region, const RowProvider&) override {
+            regions.push_back(region);
+            return true;
+        }
+    };
+    auto presenter = std::make_shared<Recorder>();
+    WindowedService graphics(64, 48, presenter);
+    graphics.pixel(1, {0, 0});
+    presenter->regions.clear();
+    presenter->full = 0;
+    graphics.setUpdateMode(1, ql32::graphics::UpdateMode::Off);
+    presenter->regions.clear();
+    graphics.pixel(1, {10, 10});
+    graphics.pixel(1, {20, 30});
+    require(presenter->regions.empty() && presenter->full == 0,
+            "drawing presented while GUPDATE was off");
+    graphics.update(1);
+    require(presenter->full == 0 && presenter->regions.size() == 1 &&
+                presenter->regions[0].x == 10 && presenter->regions[0].y == 10 &&
+                presenter->regions[0].width == 11 && presenter->regions[0].height == 21,
+            "GUPDATE did not present only the union of the changed regions");
+    presenter->regions.clear();
+    graphics.update(1);
+    require(presenter->regions.empty() && presenter->full == 0,
+            "GUPDATE with nothing changed presented again");
+}
+
 void testSystemInfoFunctionsUseInjectedPortableProfile() {
     ql32::runtime::SystemInfoProfile profile;
     profile.values = {"0.1.0", "test-build", "test-board",
@@ -2949,6 +3003,7 @@ int main() {
     testDefaultFontHandleResetsSelections();
     testLoadFontIsBoundedAndChannelScoped();
     testGraphicsUpdateCommandDispatch();
+    testBreakRestoresDefaultWindowsAndConsole();
     testGupdateOffSuppressesVmDrawingUntilExplicitUpdate();
     testProgrammableGlobalPalette();
     testProgramControlledPaletteTransforms();
@@ -3012,6 +3067,7 @@ int main() {
     testDisplayGeometryChangeResizesDefaultWindowsAndPresents();
     testDisplayGeometryChangeRebuildsCanvasesAfterResizeFailure();
     testDisplayShrinkClipsDeferredConsoleDamage();
+    testGupdateOffPresentsOnlyChangedRegion();
     testSystemInfoFunctionsUseInjectedPortableProfile();
     testSystemInfoRejectsInvalidSelector();
     testSupervisorTileCommandUsesGraphicsWindowManager();

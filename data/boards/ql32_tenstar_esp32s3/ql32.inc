@@ -2,6 +2,36 @@
 CONST KChannelCount = 0
 CONST KChannelHandle = 1
 CONST KChannelType = 2
+' SYSINFO$ selector values
+CONST KSysVersion = 0
+CONST KSysBuild = 1
+CONST KSysPlatform = 2
+CONST KSysDisplay = 3
+CONST KSysInput = 4
+CONST KSysStorage = 5
+CONST KSysFeatures = 6
+' CAPABILITY(query$) result values
+CONST KCapabilityUnknown = -1
+CONST KCapabilityNo = 0
+CONST KCapabilityYes = 1
+' Built-in bitmap font handles
+CONST KFontDefault = 0
+CONST KFontSmall = 1
+CONST KFontNormal = 2
+CONST KFontLarge = 3
+CONST KFontTitle = 4
+' FONT/GFONT style flags; combine Bold and Underline with BOR()
+CONST KFontStyleNormal = 0
+CONST KFontStyleBold = 1
+CONST KFontStyleUnderline = 2
+' GETFONT metric selectors
+CONST KFontMetricWidth = 0
+CONST KFontMetricHeight = 1
+CONST KFontMetricAscent = 2
+CONST KFontMetricLineHeight = 3
+CONST KFontMetricFirstCharacter = 4
+CONST KFontMetricCharacterCount = 5
+CONST KFontMetricMaxAdvance = 6
 ' OPTION math precision values
 CONST KOptMathDouble = 0
 CONST KOptMathSingle = 1
@@ -31,6 +61,7 @@ CONST KDeviceIrDA = 10
 CONST KDeviceCapTouch = 11
 CONST KDeviceTimer = 12
 CONST KDeviceTouch = 13
+' Touch channel event types
 CONST KTouchDown = 1
 CONST KTouchMove = 2
 CONST KTouchUp = 3
@@ -68,6 +99,7 @@ CONST KFlowXonXoff = 2
 CONST KFreeTotal = 0
 CONST KFreeContiguous = 1
 CONST KFreeFragments = 2
+CONST KFreeAllocated = 3
 ' TASK and GETTASK selectors, plus TASKRESULT selectors
 CONST KTaskWait = 1
 CONST KTaskSupervisor = 2
@@ -167,3 +199,9 @@ CONST KVgaMode640x400 = 3
 CONST KVgaMode640x480 = 4
 CONST KVgaDisplayOptionsDefault = 0
 CONST KVgaDisplayOptionDoubleBuffered = 1
+CONST KOpenResourceBusy = -22
+
+' FILETYPE() results
+CONST KFileMissing = -1
+CONST KFileRegular = 0
+CONST KFileDir = 1

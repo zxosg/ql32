@@ -83,6 +83,7 @@ public:
     void closeWindow(SessionId session, ChannelId channel) override;
     void closeSession(SessionId session) override;
     void discardSession(SessionId session) override;
+    void resetWindows(SessionId session) override;
     void setUpdateMode(SessionId session, UpdateMode mode) override;
     void setFrameSkip(SessionId session, std::uint32_t frames) override;
     void update(SessionId session) override;
@@ -258,6 +259,9 @@ private:
     bool lastDisplayResizeDiscardedWindows_ = false;
     std::uint16_t rotationDegrees_ = 0;
     UpdateMode updateMode_ = UpdateMode::Auto;
+    // Changes made while GUPDATE is off; the next GUPDATE presents only these.
+    Rect offDirty_{};
+    bool offNeedsFull_ = false;
     std::uint32_t frameSkip_ = 0;
     std::uint32_t frameSkipRemaining_ = 0;
     RowLayer consoleLayer_;

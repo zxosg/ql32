@@ -86,6 +86,16 @@ target_include_directories(ql32_bytecode_footprint PRIVATE src)
 
 if(QL32_BUILD_TESTS)
   enable_testing()
+  # Root ql32.inc is the single source of truth; the device and board copies are
+  # regenerated at configure time and the tests below guard the committed copies.
+  configure_file(${CMAKE_SOURCE_DIR}/ql32.inc ${CMAKE_SOURCE_DIR}/data/ql32.inc COPYONLY)
+  configure_file(${CMAKE_SOURCE_DIR}/ql32.inc
+    ${CMAKE_SOURCE_DIR}/data/boards/ql32_tenstar_esp32s3/ql32.inc COPYONLY)
+  add_test(NAME ql32_inc_data_copy
+    COMMAND ${CMAKE_COMMAND} -E compare_files ${CMAKE_SOURCE_DIR}/ql32.inc ${CMAKE_SOURCE_DIR}/data/ql32.inc)
+  add_test(NAME ql32_inc_tenstar_copy
+    COMMAND ${CMAKE_COMMAND} -E compare_files ${CMAKE_SOURCE_DIR}/ql32.inc
+      ${CMAKE_SOURCE_DIR}/data/boards/ql32_tenstar_esp32s3/ql32.inc)
   add_executable(ql32_application_extensions_tests tests/application_extensions_tests.cpp)
   target_link_libraries(ql32_application_extensions_tests PRIVATE ql32_host)
   add_test(NAME ql32_application_extensions_tests COMMAND ql32_application_extensions_tests)
