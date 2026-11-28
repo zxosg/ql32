@@ -457,8 +457,11 @@ void testPathQueriesAndHelpers() {
         ql32::Interpreter interpreter(storage);
         std::ostringstream out;
         interpreter.execute(
+            "CONST KFileMissing = -1\nCONST KFileRegular = 0\nCONST KFileDir = 1\n"
             "PRINT FILETYPE(\"sub/a.txt\");\" \";FILETYPE(\"sub\");\" \";FILETYPE(\"nope\");"
             "\" \";FSIZE(\"sub/a.txt\");\" \";FSIZE(\"nope\")\n"
+            "PRINT FILETYPE(\"sub\") = KFileDir;\" \";FILETYPE(\"sub/a.txt\") = KFileRegular;"
+            "\" \";FILETYPE(\"nope\") = KFileMissing\n"
             "PRINT FILENAME$(\"FFS:/a/b.tar.gz\");\"|\";FILEDIR$(\"FFS:/a/b.tar.gz\");\"|\";"
             "FILEEXT$(\"FFS:/a/b.tar.gz\");\"|\";FILEBASE$(\"FFS:/a/b.tar.gz\")\n"
             "PRINT FILEDIR$(\"FFS:/b\");\"|\";FILEDIR$(\"b.txt\");\"|\";FILEEXT$(\"noext\");\"|\";"
@@ -466,6 +469,7 @@ void testPathQueriesAndHelpers() {
             out);
         const std::string text = out.str();
         require(text.find("0 1 -1 5 -1") != std::string::npos, ("FILETYPE/FSIZE wrong: " + text).c_str());
+        require(text.find("1 1 1\n") != std::string::npos, ("FILETYPE constants wrong: " + text).c_str());
         require(text.find("b.tar.gz|FFS:/a|gz|b.tar") != std::string::npos, ("path helpers wrong: " + text).c_str());
         require(text.find("FFS:/||||.hid||FFS:") != std::string::npos, ("path edge cases wrong: " + text).c_str());
     } catch (...) {
