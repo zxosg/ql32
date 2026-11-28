@@ -11,7 +11,8 @@ autoSecs = 0
 holdScene = -1
 ticks = 0
 scene = 0
-free0 = FREE(0)
+free0 = 0
+TRAP free0 = FREE(0)
 REPeat tour
   IF scene = 0 THEN
     Title w, h, "THE GRAND TOUR", "v" + SYSINFO$(0), "space = next, Q = quit"
@@ -86,7 +87,11 @@ REPeat tour
     END IF
   END IF
   IF scene = 9 THEN
-    Title w, h, "THE END", "free " + STR$(free0) + " -> " + STR$(FREE(0)) + " largest " + STR$(FREE(1)), SYSINFO$(2)
+    f0 = 0
+    f1 = 0
+    TRAP f0 = FREE(0)
+    TRAP f1 = FREE(1)
+    Title w, h, "THE END", "free " + STR$(free0) + " -> " + STR$(f0) + " largest " + STR$(f1), SYSINFO$(2)
   END IF
   IF scene = holdScene THEN
     PAUSE 6000
