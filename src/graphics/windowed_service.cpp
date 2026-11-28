@@ -986,6 +986,11 @@ void WindowedService::setPaletteColors(
     presentRegion({0, 0, manager_.screenWidth(), manager_.screenHeight()});
 }
 
+void WindowedService::commitPaletteState(SessionId) {
+    paletteOwner_ = 0;
+    std::vector<RgbColor>().swap(savedPalette_);
+}
+
 void WindowedService::releasePaletteState(SessionId session) {
     if (paletteOwner_ == 0 || paletteOwner_ != session) return;
     std::copy(savedPalette_.begin(), savedPalette_.end(), palette_.begin());

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed the boot-time `ql32.cfg` palette being undone when the startup program ended: `DEFAULTS ALL`/`LOAD` now make the palette the baseline, so the BLIT palette restore at program end does not revert it.
 - Added `DEFAULTS` (display/console factory reset): `DEFAULTS [FACTORY] [ALL]`, `DEFAULTS SAVE`, `DEFAULTS LOAD`, with user defaults in `FFS:ql32.cfg`/`SDC:ql32.cfg` (ink, paper, palette, brightness), applied at boot on CYD and Tenstar; see the language specification.
 - **Breaking:** `BLIT` now copies image indices unchanged (raw) instead of mapping colours to the nearest display colour; use `IMAGEPALETTE image%` first to show an image in its own colours, or `BLIT MAP` for the old behaviour. Added `IMAGEPALETTE image%[,first,count]`, `IMAGEPALETTE(image%,i)`, `IMAGECOLORS(image%)` and `CAPABILITY("image.rawblit")`. Images up to 4 KB of pixels are cached in RAM at `LOADIMAGE` and blit with one present. The display palette is restored when the program that changed it ends.
 - Fixed a task's `GUPDATE 0` / `GUPDATE SKIP` being silently undone when another session (for example the program that launched it) called `GUPDATE` or exited: the update state now belongs to the session that set it. A parallax task under the Grand Tour director no longer slows from about 48 to about 94 ms/frame when the director stops.

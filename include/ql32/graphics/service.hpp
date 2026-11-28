@@ -298,6 +298,8 @@ public:
     // Called when a program or task ends: restores the display palette if the
     // session changed it, so the next program and the prompt start clean.
     virtual void releasePaletteState(SessionId) {}
+    // Makes the current palette the baseline: nothing is restored later.
+    virtual void commitPaletteState(SessionId) {}
 
     virtual WindowInfo windowInfo(SessionId session) = 0;
     virtual WindowInfo windowInfo(SessionId session, ChannelId channel) {
