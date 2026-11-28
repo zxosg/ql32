@@ -2242,7 +2242,17 @@ void testPrivilegedWorkerRunsSupervisorStatements() {
     require(out.str().find("3") != std::string::npos, "soft name still a variable");
 }
 
+void testTaskArgumentVisibleToWorker() {
+    ql32::vm::SessionScheduler scheduler({}, 128);
+    std::ostringstream out;
+    const auto worker = scheduler.launchWorker("arg$ = \"v\"\nPRINT ARG$();arg$\n", out);
+    scheduler.setTaskArgument(worker, "scene=3");
+    for (int i = 0; i < 20; ++i) (void)scheduler.tick();
+    require(out.str() == "scene=3v\n", ("ARG$ got: " + out.str()).c_str());
+}
+
 int main() {
+    testTaskArgumentVisibleToWorker();
     testPrivilegedWorkerRunsSupervisorStatements();
     testTickBatchHonoursBudgetIdleAndUiWait();
     testAdmissionRefusesWorkersAndModeGrowthWhenMemoryIsLow();

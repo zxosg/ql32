@@ -30,7 +30,7 @@ public:
 
     runtime::TaskId startTask(std::string source, std::ostream& output,
                               runtime::TaskId caller, std::uint32_t flags,
-                              std::string name) override {
+                              std::string name, std::string argument) override {
         constexpr std::uint32_t known = runtime::TaskStartWait | runtime::TaskStartSupervisor;
         if ((flags & ~known) != 0)
             throw runtime::Error(runtime::ErrorCode::InvalidArgument,
@@ -45,6 +45,7 @@ public:
         else
             id = scheduler_.launchWorker(std::move(source), output, std::move(name));
         if (grant) (void)scheduler_.setPrivileged(id);
+        if (!argument.empty()) scheduler_.setTaskArgument(id, std::move(argument));
         return id;
     }
 
@@ -1141,6 +1142,12 @@ bool SessionScheduler::reap(TaskId id) {
         return true;
     }
     return false;
+}
+
+void SessionScheduler::setTaskArgument(TaskId id, std::string argument) {
+    for (auto& current : tasks_)
+        if (current->id == id && current->interpreter)
+            current->interpreter->setTaskArgument(std::move(argument));
 }
 
 bool SessionScheduler::setPrivileged(TaskId id) {

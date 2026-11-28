@@ -95,6 +95,7 @@ public:
     void abortExecution() noexcept;
     // Keeps channels opened by programs in a long-lived interactive session
     // until explicitly closed or until the session itself ends.
+    void setTaskArgument(std::string argument) { taskArgument_ = std::move(argument); }
     void setPersistentSessionResources(bool persistent) noexcept {
         persistentSessionResources_ = persistent;
     }
@@ -205,6 +206,7 @@ private:
     std::vector<runtime::ChannelId> executionChannels_;
     bool interactiveCommandExecution_ = false;
     bool persistentSessionResources_ = false;
+    std::string taskArgument_;
     ProgramStore program_;
     struct ProgramSpill {
         std::string path;

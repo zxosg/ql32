@@ -234,7 +234,7 @@ constexpr std::string_view builtinFunctions[] = {
     "NETADDR$", "NETSIGNAL", "NETTIME$", "GETCHANNEL", "GETTASK", "GWIDTH", "GHEIGHT", "GDEPTH",
     "GORIGINX", "GORIGINY", "GROTATION", "GPALETTESIZE", "GPALETTE$", "GX", "GY",
     "LOADFONT", "GETFONT", "LOADIMAGE", "SYSINFO$", "CAPABILITY",
-    "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER",
+    "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER", "ARG$",
     "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$"
 };
 
@@ -486,7 +486,7 @@ std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "INSTR") return {2, true};
     if (instruction.name == "MIN" || instruction.name == "MAX") return {2, true};
     if (instruction.name == "CLAMP") return {3, true};
-    if (instruction.name == "TICKS" || instruction.name == "TIMER" ||
+    if (instruction.name == "TICKS" || instruction.name == "TIMER" || instruction.name == "ARG$" ||
         instruction.name.str().rfind("MUSIC.", 0) == 0) return {0, true};
     if (instruction.name == "RANDOMIZE") return {1, false};
     if (instruction.name == "FREE") return {0, true};
@@ -845,7 +845,7 @@ private:
         if (isBuiltinFunctionName(upper) &&
             (peek() == '(' ||
              (upper != "TICKS" && upper != "TIMER" && upper != "MIN" && upper != "MAX" &&
-              upper != "CLAMP" && upper != "INSTR")))
+              upper != "CLAMP" && upper != "INSTR" && upper != "ARG$")))
             return Token(Kind::BuiltinFunction, keep(upper), line_, column);
         const Keyword* matched = nullptr;
         for (const Keyword& keyword : keywords) {
@@ -1408,8 +1408,8 @@ private:
                     if (!instruction.channelArgument || passedArguments != 4)
                         error(instruction, "XFER expects #channel, tx address/length, and rx address/length");
                 } else if (instruction.name == "TASK") {
-                    if (passedArguments < 1 || passedArguments > 2)
-                        error(instruction, "TASK expects a filename and optional flags");
+                    if (passedArguments < 1 || passedArguments > 3)
+                        error(instruction, "TASK expects a filename, optional flags and optional argument string");
                 } else if (instruction.name == "TASKVIEW") {
                     if (passedArguments != 5 && passedArguments != 7)
                         error(instruction, "TASKVIEW expects task ID, origin X/Y, canvas width/height, and optional offset X/Y");

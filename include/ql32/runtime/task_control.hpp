@@ -148,7 +148,7 @@ public:
     virtual ~TaskControlService() = default;
     virtual TaskId startTask(std::string source, std::ostream& output,
                              TaskId caller, std::uint32_t flags,
-                             std::string name = {}) = 0;
+                             std::string name = {}, std::string argument = {}) = 0;
     virtual bool killTask(TaskId id) = 0;
     virtual bool logon(TaskId id) = 0;
     virtual TaskId logoff() = 0;
