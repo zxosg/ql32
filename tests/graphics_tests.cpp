@@ -2637,6 +2637,41 @@ void testDisplayShrinkClipsDeferredConsoleDamage() {
             "display shrink left stale geometry or deferred damage");
 }
 
+void testGupdateOffPresentsOnlyChangedRegion() {
+    struct Recorder final : ql32::graphics::FramePresenter {
+        std::vector<Rect> regions;
+        int full = 0;
+        void present(const ql32::graphics::Frame&) override { ++full; }
+        bool presentRows(std::uint32_t, std::uint32_t, const std::array<RgbColor, 256>&,
+                         const RowProvider&) override { ++full; return true; }
+        bool presentRowsRegion(std::uint32_t, std::uint32_t, const std::array<RgbColor, 256>&,
+                               Rect region, const RowProvider&) override {
+            regions.push_back(region);
+            return true;
+        }
+    };
+    auto presenter = std::make_shared<Recorder>();
+    WindowedService graphics(64, 48, presenter);
+    graphics.pixel(1, {0, 0});
+    presenter->regions.clear();
+    presenter->full = 0;
+    graphics.setUpdateMode(1, ql32::graphics::UpdateMode::Off);
+    presenter->regions.clear();
+    graphics.pixel(1, {10, 10});
+    graphics.pixel(1, {20, 30});
+    require(presenter->regions.empty() && presenter->full == 0,
+            "drawing presented while GUPDATE was off");
+    graphics.update(1);
+    require(presenter->full == 0 && presenter->regions.size() == 1 &&
+                presenter->regions[0].x == 10 && presenter->regions[0].y == 10 &&
+                presenter->regions[0].width == 11 && presenter->regions[0].height == 21,
+            "GUPDATE did not present only the union of the changed regions");
+    presenter->regions.clear();
+    graphics.update(1);
+    require(presenter->regions.empty() && presenter->full == 0,
+            "GUPDATE with nothing changed presented again");
+}
+
 void testSystemInfoFunctionsUseInjectedPortableProfile() {
     ql32::runtime::SystemInfoProfile profile;
     profile.values = {"0.1.0", "test-build", "test-board",
@@ -3012,6 +3047,7 @@ int main() {
     testDisplayGeometryChangeResizesDefaultWindowsAndPresents();
     testDisplayGeometryChangeRebuildsCanvasesAfterResizeFailure();
     testDisplayShrinkClipsDeferredConsoleDamage();
+    testGupdateOffPresentsOnlyChangedRegion();
     testSystemInfoFunctionsUseInjectedPortableProfile();
     testSystemInfoRejectsInvalidSelector();
     testSupervisorTileCommandUsesGraphicsWindowManager();
