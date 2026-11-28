@@ -145,3 +145,38 @@ Constants (`KSpriteMax`) would go in the root `ql32.inc`.
 
 Open questions for the user: sprite max size and count (proposed 64x64 / 16), whether collision helpers are wanted,
 and whether palette changes should auto re-map sprites.
+
+## BLIT vs filled-circle benchmark results
+
+Measured on hardware (20 frames each, `TICKS()`, ms/frame including the
+frame present). "circle" = two filled circles per ball plus ink erase, as in
+`gt-s04-balls`; "blit+rect" = RECT erase plus `BLIT` of a pre-loaded
+`LOADIMAGE` bitmap with colour-key transparency; "rect only" = erase only
+(present/loop floor).
+
+| Board | Size | Balls | circle | blit+rect | rect only |
+|-------|------|-------|--------|-----------|-----------|
+| CYD   | 13x13 | 8  | 38.2 | 59.8  | 18.0 |
+| CYD   | 13x13 | 16 | 76.2 | 120.3 | 35.8 |
+| CYD   | 24x24 | 8  | 39.7 | 83.5  | 18.0 |
+| CYD   | 24x24 | 16 | 78.7 | 166.7 | 35.8 |
+| Tenstar | 13x13 | 8  | 22.3 | n/a | 16.9 |
+| Tenstar | 13x13 | 16 | 44.5 | n/a | 21.1 |
+| Tenstar | 24x24 | 8  | 23.2 | n/a | 16.9 |
+| Tenstar | 24x24 | 16 | 46.1 | n/a | 21.3 |
+
+(Tenstar blit column was clipped off the 240px screen and not captured; the
+CYD result is decisive.)
+
+Findings:
+
+- BLIT does not cache the image: `IndexedBitmap::readRow` reads every row
+  from the open file via `readAt` into a freshly allocated `std::vector`,
+  and maps palette entries to nearest colour per pixel on every blit.
+  RAM cost is one file handle plus a transient per-row vector (heap free
+  stayed ~126 KB after the runs), but CPU/storage cost scales with image area.
+- On the CYD, BLIT is 1.6x (13x13) to 2.1x (24x24) slower than filled
+  circles. Circle cost is nearly size-independent; BLIT cost grows with area.
+- Decision: the Grand Tour balls scene stays on `CIRCLE`. Sprites should
+  not be built on the current streaming BLIT; they need a RAM-cached,
+  pre-mapped (native pixel format) bitmap path first.
