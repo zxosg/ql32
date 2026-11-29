@@ -364,6 +364,54 @@ public:
     std::size_t fileSize() const noexcept { return stats_->contents.size(); }
 };
 
+class FullDriveStorage final : public ql32::runtime::StorageService {
+public:
+    std::map<std::string, std::string> files;
+    std::size_t capacity = 100;
+    class Handle final : public ql32::runtime::StorageWriteHandle {
+    public:
+        Handle(FullDriveStorage& owner, std::string path) : owner_(owner), path_(std::move(path)) {
+            owner_.files[path_].clear();
+        }
+        void write(const std::uint8_t* data, std::size_t size) override {
+            auto& file = owner_.files[path_];
+            if (file.size() + size > owner_.capacity)
+                throw ql32::runtime::ServiceError(ql32::runtime::ServiceErrorCode::Unavailable,
+                                                  "no space left");
+            file.append(reinterpret_cast<const char*>(data), size);
+        }
+        void close() override {}
+    private:
+        FullDriveStorage& owner_;
+        std::string path_;
+    };
+    std::string readText(const std::string&) override { return {}; }
+    std::unique_ptr<ql32::runtime::StorageWriteHandle> openWrite(const std::string& path) override {
+        return std::make_unique<Handle>(*this, path);
+    }
+    void writeText(const std::string&, const std::string&) override {}
+    std::vector<ql32::runtime::FileEntry> list(const std::string&) override { return {}; }
+    bool exists(const std::string& path) override { return files.count(path) != 0; }
+    std::uintmax_t size(const std::string& path) override { return files[path].size(); }
+    void rename(const std::string&, const std::string&) override {}
+    void remove(const std::string& path) override { files.erase(path); }
+};
+
+void testFailedImageSaveLeavesNoPartialFile() {
+    auto storage = std::make_shared<FullDriveStorage>();
+    ql32::graphics::BitmapRegistry registry(storage);
+    ql32::graphics::BitmapPalette palette{};
+    const auto rows = [](std::uint32_t, std::vector<std::uint8_t>& row) { row.assign(64, 1); };
+    bool threw = false;
+    try { registry.saveRows("big.qimg", false, 64, 16, palette, rows); }
+    catch (const ql32::runtime::ServiceError&) { threw = true; }
+    require(threw, "save on a full drive did not fail");
+    require(!storage->exists("big.qimg"), "failed image save left a partial file");
+    storage->capacity = 4096;
+    registry.saveRows("big.qimg", false, 64, 16, palette, rows);
+    require(storage->exists("big.qimg"), "image save on a roomy drive failed");
+}
+
 void testDrawingCallsAndSessionOwnership() {
     auto graphics = std::make_shared<RecordingGraphics>();
     std::ostringstream output;
@@ -3354,6 +3402,7 @@ void testMenuEnableRejectsInvalidValuesAndUnknownItems() {
 } // namespace
 
 int main() {
+    testFailedImageSaveLeavesNoPartialFile();
     testStartupSplashIsCentredAtDefaultResolutions();
     testShowcaseBootSceneIsCentredAtDefaultResolutions();
     testDrawingCallsAndSessionOwnership();
