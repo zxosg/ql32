@@ -4,7 +4,7 @@
 40 sprite% = GGRAB(4,4,25,25)
 50 key% = IMAGEPIXEL(sprite%,0,0) : mask% = MASKFROM(sprite%, key%)
 60 CLS
-70 INK 4 : RECT 0,0,GWIDTH,GHEIGHT,1
+70 INK 4 : RECT 0,0,GWIDTH(),GHEIGHT(),1
 80 BLIT MASK mask%, sprite%, 40, 20
 90 BLIT sprite%, 80, 20, key%
 100 SAVEIMAGE sprite%, "FFS:sprite.qimg" FORCE
