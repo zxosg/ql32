@@ -28,6 +28,21 @@
 #include <unordered_map>
 #include <thread>
 
+namespace {
+bool isGraphicsCommandName(const std::string& name) {
+    switch (name.size()) {
+    case 3: return name == "INK" || name == "CLS";
+    case 4: return name == "OVER" || name == "PLOT" || name == "LINE" ||
+                   name == "RECT" || name == "TEXT" || name == "FONT" ||
+                   name == "BLIT";
+    case 5: return name == "PAPER" || name == "GCOPY" || name == "GFONT";
+    case 6: return name == "CIRCLE" || name == "WINDOW";
+    case 11: return name == "CLOSEWINDOW";
+    default: return false;
+    }
+}
+}
+
 namespace ql32 {
 namespace {
 using detail::Instruction;
@@ -1229,6 +1244,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 arguments.erase(arguments.begin());
             }
             if (instruction.builtin) {
+                // Graphics statements are hot; skip the long name chain below.
+                if (isGraphicsCommandName(instruction.name)) goto graphicsCommand;
                 if (instruction.name == "DIR" || instruction.name == "CAT" ||
                     instruction.name == "COPY" || instruction.name == "MOVE" ||
                     instruction.name == "DELETE" || instruction.name == "RMDIR" ||
@@ -3094,6 +3111,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                         static_cast<std::uint16_t>(first), colors);
                     break;
                 }
+                graphicsCommand:
                 if (instruction.name == "INK" || instruction.name == "PAPER" ||
                     instruction.name == "OVER" || instruction.name == "PLOT" ||
                     instruction.name == "LINE" ||
