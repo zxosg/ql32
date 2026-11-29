@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <new>
 #include <stdexcept>
 #include <vector>
 
@@ -850,6 +851,39 @@ void WindowedService::resetWindows(SessionId session) {
         }
     }
     if (changed) present();
+}
+
+bool WindowedService::restoreDefaultWindowGeometry(SessionId session) {
+    struct Target { ChannelId channel; Rect bounds; std::uint64_t area; bool grows; };
+    std::vector<Target> targets;
+    const auto viewport = manager_.taskViewport(session);
+    for (const auto& [key, id] : sessionWindows_) {
+        if (key.session != session) continue;
+        const auto fallback = defaultWindowBounds_.find(key.channel);
+        const Rect bounds = fallback != defaultWindowBounds_.end() ? fallback->second :
+            Rect{0, 0, std::max(1u, std::min(viewport.canvasWidth, manager_.screenWidth())),
+                 std::max(1u, std::min(viewport.canvasHeight, manager_.screenHeight()))};
+        const auto current = manager_.windowState(id).bounds;
+        const std::uint64_t area = static_cast<std::uint64_t>(bounds.width) * bounds.height;
+        targets.push_back({key.channel, bounds, area,
+                           area > static_cast<std::uint64_t>(current.width) * current.height});
+    }
+    // Refuse before touching any window, then shrink first so growth has room.
+    for (const auto& target : targets)
+        if (target.grows) requireCanvasMemory(target.bounds);
+    std::sort(targets.begin(), targets.end(), [](const Target& a, const Target& b) {
+        return a.grows != b.grows ? !a.grows : a.channel < b.channel;
+    });
+    for (const auto& target : targets) {
+        try {
+            setWindowBounds(session, target.channel, target.bounds);
+        } catch (const std::bad_alloc&) {
+            throw runtime::ServiceError(runtime::ServiceErrorCode::OutOfMemory,
+                                        "not enough memory to restore window #" +
+                                        std::to_string(target.channel));
+        }
+    }
+    return true;
 }
 
 void WindowedService::discardSession(SessionId session) {

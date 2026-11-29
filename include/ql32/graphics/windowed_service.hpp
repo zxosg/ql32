@@ -92,6 +92,7 @@ public:
     void closeSession(SessionId session) override;
     void discardSession(SessionId session) override;
     void resetWindows(SessionId session) override;
+    bool restoreDefaultWindowGeometry(SessionId session) override;
     void setUpdateMode(SessionId session, UpdateMode mode) override;
     void setFrameSkip(SessionId session, std::uint32_t frames) override;
     void update(SessionId session) override;

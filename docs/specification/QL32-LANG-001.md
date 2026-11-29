@@ -1135,6 +1135,7 @@ values:
 |---|---|---|
 | `DEFAULTS` | the calling session's open windows: ink, paper, OVER (normal) and fonts (built-in) | any task |
 | `DEFAULTS FACTORY` | as above, always factory values | any task |
+| `DEFAULTS WINDOW` / `DEFAULTS FACTORY WINDOW` | the geometry (position and size) of the calling session's open windows, restored to the default for the current display mode; ink, paper, OVER and fonts are left alone | any task |
 | `DEFAULTS ALL` / `DEFAULTS FACTORY ALL` | the windows of every session, plus the display-wide palette (16 entries) and brightness | supervisor |
 | `DEFAULTS SAVE [path]` | writes ink, paper (of the output channel), palette and brightness | supervisor |
 | `DEFAULTS LOAD [path]` | applies a file as `ALL`; a missing file is a trappable "not found" error; rejected lines are skipped and reported afterwards | supervisor |
@@ -1157,7 +1158,20 @@ to factory values for the affected part. A bad file therefore cannot make the di
 unusable, and `DEFAULTS FACTORY ALL` (also typed on the serial console) always recovers.
 Fonts are runtime-loaded handles, so the file cannot name them; defaults reset to the
 built-in font. QL/32 windows have no border attribute, so there is no `BORDER` key.
-Window geometry, display mode and rotation are not part of the defaults. Resetting the
+Window geometry, display mode and rotation are not part of the defaults file or of plain
+`DEFAULTS`; `DEFAULTS WINDOW` (QL/32-specific) restores geometry separately. It resizes
+and repositions every open window of the calling session to the default bounds the
+platform registered for that channel in the current display mode (on a board with a
+default console strip, `#0` returns to that strip; `#1` and other windows without a
+registered default return to the session viewport). `FACTORY` is accepted and equivalent,
+since no file is involved. It cannot be combined with `ALL`, `SAVE` or `LOAD`
+(`DEFAULTS ALL WINDOW` is a usage error); windows of other sessions are never touched.
+Contents are kept where they fit, as with `WINDOW`. The defaults follow display-mode
+changes, so they may differ per board and mode. If a window must grow and canvas memory
+is refused, the statement fails with a trappable out-of-memory error before any window is
+changed; an allocation failure part-way leaves earlier windows restored and raises the
+same error. On adapters without window geometry it fails with a trappable "not adjustable"
+error. Resetting the
 `#0` colours clears the console. On CYD and Tenstar, a `ql32.cfg` on `FFS:` is applied at
 boot as `DEFAULTS ALL`, placed in front of `startup.bas` (so it is line 1 of the startup
 program), after the built-in factory values. Defaults are never applied implicitly by

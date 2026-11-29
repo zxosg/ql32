@@ -270,6 +270,12 @@ public:
     // Close every window of the session so the default layout and console
     // bounds are restored. Unsupported adapters leave the layout untouched.
     virtual void resetWindows(SessionId) {}
+    // Restore the geometry of every open window of the session to the default
+    // for the current display mode, keeping contents where they fit. Returns
+    // false on adapters without window geometry; throws a trappable
+    // out-of-memory ServiceError (before changing any window) when a canvas
+    // cannot grow.
+    virtual bool restoreDefaultWindowGeometry(SessionId) { return false; }
     // Re-arrange retained windows for the active display. Unsupported adapters
     // leave the current layout untouched and report false.
     virtual bool tileWindows() { return false; }
