@@ -237,16 +237,23 @@ void BitmapRegistry::saveRows(const std::string& path, bool force, std::uint32_t
     for (std::size_t i = 0; i < 16; ++i)
         std::copy(palette[i].begin(), palette[i].end(), header.begin() + 16 + i * 3);
     auto out = storage_->openWrite(path);
-    out->write(header.data(), header.size());
-    std::vector<std::uint8_t> row, packed(stride);
-    for (std::uint32_t y = 0; y < height; ++y) {
-        rows(y, row);
-        std::fill(packed.begin(), packed.end(), 0);
-        for (std::uint32_t x = 0; x < width; ++x)
-            packed[x >> 1] |= (x & 1) ? (row[x] & 0x0F) : (row[x] << 4);
-        out->write(packed.data(), packed.size());
+    try {
+        out->write(header.data(), header.size());
+        std::vector<std::uint8_t> row, packed(stride);
+        for (std::uint32_t y = 0; y < height; ++y) {
+            rows(y, row);
+            std::fill(packed.begin(), packed.end(), 0);
+            for (std::uint32_t x = 0; x < width; ++x)
+                packed[x >> 1] |= (x & 1) ? (row[x] & 0x0F) : (row[x] << 4);
+            out->write(packed.data(), packed.size());
+        }
+        out->close();
+    } catch (...) {
+        // A full or failing drive must not leave a truncated image behind.
+        try { out->close(); } catch (...) {}
+        try { storage_->remove(path); } catch (...) {}
+        throw;
     }
-    out->close();
 }
 
 IndexedBitmap& BitmapRegistry::mutableGet(BitmapHandle handle) {

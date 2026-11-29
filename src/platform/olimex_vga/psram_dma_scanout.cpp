@@ -1160,6 +1160,20 @@ void QL32_REFILL_HOT PsramDmaScanout::refillRow(std::uint32_t consumedSequence) 
     markRowReady();
 }
 
+bool PsramDmaScanout::readRowRgb222(std::uint32_t y, std::uint8_t* out,
+                                    std::uint32_t count) const noexcept {
+    const auto slot = kFramebufferCount == 1 || activeFrameIndex_ < 0 ? 0 : activeFrameIndex_;
+    const auto& frame = framebufferSlots_[slot];
+    if (!out || !frame.valid() || y >= frame.height) return false;
+    const auto& palette = palette_.active();
+    for (std::uint32_t x = 0; x < count; ++x) {
+        const auto value = readPixel(frame, x, y);
+        out[x] = frame.format == PixelFormat::Rgb222
+            ? static_cast<std::uint8_t>(value & 0x3Fu) : palette[value & 0x0Fu];
+    }
+    return true;
+}
+
 void PsramDmaScanout::rebuildPixelOutputLut() {
     const auto& palette = palette_.active();
     for (std::uint32_t value = 0; value < 256; ++value) {
