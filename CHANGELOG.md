@@ -69,6 +69,6 @@ First release. The CYD (ESP32-2432S028) is the supported and hardware-tested tar
 - Removed the non-building `esp32s3_tft` placeholder env (use `ql32_tenstar_esp32s3`).
 
 ### Known limits
-- Only the CYD has been hardware-tested; Olimex, LILYGO and Tenstar are experimental.
+- Only the CYD has full hardware testing. Olimex: manually verified (demo, music) by the maintainer, no full automated report. Tenstar: core and graphics tested (golden 16/16); audio, SD, WiFi, dirplayer untested. LILYGO: build-verified only.
 - Full-screen CYD player: about 140K free / 40K largest at start, 75K / 11K while playing.
 - WiFi/SNTP leaves about 16.5K pinned after disconnect.
