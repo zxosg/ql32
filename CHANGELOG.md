@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Faster graphics statements: `INK`, `OVER`, `PLOT`, `RECT`, `BLIT` and the other drawing commands skip the long builtin-name comparison chain in the VM. On the CYD, `RECT` drops from about 1.20 ms to 0.75 ms, `BLIT` 13x13 from 1.40 to 0.98 ms, `INK` from 0.73 to 0.40 ms per statement. The rect cost is independent of its size (1x1 to 100x100); the rest was fixed per-statement overhead.
 - Fixed the boot-time `ql32.cfg` palette being undone when the startup program ended: `DEFAULTS ALL`/`LOAD` now make the palette the baseline, so the BLIT palette restore at program end does not revert it.
 - Added `DEFAULTS` (display/console factory reset): `DEFAULTS [FACTORY] [ALL]`, `DEFAULTS SAVE`, `DEFAULTS LOAD`, with user defaults in `FFS:ql32.cfg`/`SDC:ql32.cfg` (ink, paper, palette, brightness), applied at boot on CYD and Tenstar; see the language specification.
 - **Breaking:** `BLIT` now copies image indices unchanged (raw) instead of mapping colours to the nearest display colour; use `IMAGEPALETTE image%` first to show an image in its own colours, or `BLIT MAP` for the old behaviour. Added `IMAGEPALETTE image%[,first,count]`, `IMAGEPALETTE(image%,i)`, `IMAGECOLORS(image%)` and `CAPABILITY("image.rawblit")`. Images up to 4 KB of pixels are cached in RAM at `LOADIMAGE` and blit with one present. The display palette is restored when the program that changed it ends.
