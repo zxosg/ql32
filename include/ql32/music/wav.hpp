@@ -41,11 +41,22 @@ public:
         }
     }
     bool playing() const noexcept override { return active_; }
+    std::uint32_t positionMs() const noexcept override {
+        const std::uint64_t buffered = bufferLen_ - bufferPos_;
+        const std::uint64_t played = position_ - dataOffset_ - buffered;
+        return static_cast<std::uint32_t>(played * 1000ULL / bytesPerSecond());
+    }
+    std::uint32_t lengthMs() const noexcept override {
+        return static_cast<std::uint32_t>((dataEnd_ - dataOffset_) * 1000ULL / bytesPerSecond());
+    }
     std::uint32_t sampleRate() const noexcept { return sampleRate_; }
     std::uint16_t channels() const noexcept { return channels_; }
     std::uint16_t bitsPerSample() const noexcept { return bits_; }
 
 private:
+    std::uint64_t bytesPerSecond() const noexcept {
+        return static_cast<std::uint64_t>(sampleRate_) * channels_ * (bits_ / 8);
+    }
     static std::uint32_t le32(const std::uint8_t* p) noexcept {
         return p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
     }

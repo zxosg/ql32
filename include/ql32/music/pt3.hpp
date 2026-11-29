@@ -119,12 +119,21 @@ private:
 class Pt3Source final : public AudioSource {
 public:
     explicit Pt3Source(Pt3Module module, std::uint32_t sampleRate = Pt3Player::DefaultSampleRate)
-        : player_(std::move(module), sampleRate) {}
-    void render(std::int16_t* samples, std::size_t count) noexcept override { player_.render(samples, count); }
+        : player_(std::move(module), sampleRate), sampleRate_(sampleRate) {}
+    void render(std::int16_t* samples, std::size_t count) noexcept override {
+        player_.render(samples, count);
+        rendered_ += count;
+    }
     bool playing() const noexcept override { return player_.playing(); }
+    // Elapsed playing time; the length of a PT3 is not known in advance.
+    std::uint32_t positionMs() const noexcept override {
+        return static_cast<std::uint32_t>(rendered_ * 1000ULL / sampleRate_);
+    }
 
 private:
     Pt3Player player_;
+    std::uint32_t sampleRate_;
+    std::uint64_t rendered_ = 0;
 };
 
 } // namespace ql32::music
