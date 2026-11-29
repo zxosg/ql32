@@ -473,6 +473,8 @@ void testWavStreaming() {
     require(pcm[0] == -10000 && pcm[100] == 100 * 5 - 10000 && pcm[3000] == 3000 * 5 - 10000,
             "16-bit mono WAV did not play back unchanged at the output rate");
     require(!wav.playing(), "WAV did not end");
+    require(wav.lengthMs() == 4000 * 1000 / 22050, "WAV length wrong");
+    require(wav.positionMs() >= wav.lengthMs() - 1, "WAV position did not reach the end");
     require(raw->maxRead <= WavSource::BufferBytes, "WAV reads must stay within the stream buffer");
 
     // 8-bit stereo at half rate: upsampled 2x, channels averaged, unsigned offset removed.
@@ -754,6 +756,8 @@ void testPt3() {
     }
     require(peak > 500, "PT3 render is silent");
     require(source.playing(), "PT3 stopped unexpectedly");
+    require(source.positionMs() == 10 * 4096 * 1000ULL / Pt3Player::DefaultSampleRate,
+            "PT3 elapsed time did not follow the rendered samples");
     require(openSong(makePt3(40)) != nullptr, "song loader did not pick PT3");
 
     auto bad = makePt3(36);

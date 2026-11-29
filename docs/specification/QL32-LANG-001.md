@@ -883,7 +883,8 @@ level for `BEEP` and `MUSIC` (integer `0..255`, default `128`; not per session,
 and not persistent across reboot). Playback readback (QL/32-specific)
 uses function syntax in expressions: `MUSIC STATE()` (0 stopped or finished,
 1 playing, 2 paused), `MUSIC POS()` and `MUSIC LEN()` (milliseconds; `LEN` is
-0 when the length is unknown, as for PT3, SQT and WAV), `MUSIC VOLUME()`
+0 when the length is unknown, as for PT3 and SQT; `POS` is the elapsed playing
+time for every format, and for PT3/SQT it keeps counting through loops), `MUSIC VOLUME()`
 (0..255) and `MUSIC TITLE$()` (song title from VTX/YM metadata, else empty).
 A program detects the end of a song by `MUSIC STATE() = 0`; a song with a
 loop point repeats indefinitely, so its `STATE()` stays 1 and `POS()` falls
