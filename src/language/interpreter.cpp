@@ -218,7 +218,7 @@ constexpr std::string_view builtinCommands[] = {
     "FLASH", "PLOT", "LINE", "RECT", "CIRCLE", "TEXT", "GCOPY",
     "FONT", "GFONT", "UNLOADFONT",
     "CLS", "ROTATE", "WINDOW",
-    "CLOSEWINDOW", "GUPDATE", "MODE", "TILE", "KILL", "TASKVIEW", "BLIT", "UNLOADIMAGE",
+    "CLOSEWINDOW", "GUPDATE", "MODE", "TILE", "KILL", "TASKVIEW", "BLIT", "UNLOADIMAGE", "SAVEIMAGE", "SETPIXEL",
     "OUT", "POKE", "POKE_W", "POKE_L",
     "DEALLOC", "XFER", "PAUSE", "RANDOMIZE", "MUSIC", "BEEP", "VOLUME"
 };
@@ -234,6 +234,8 @@ constexpr std::string_view builtinFunctions[] = {
     "NETADDR$", "NETSIGNAL", "NETTIME$", "GETCHANNEL", "GETTASK", "GWIDTH", "GHEIGHT", "GDEPTH",
     "GORIGINX", "GORIGINY", "GROTATION", "GPALETTESIZE", "GPALETTE$", "GX", "GY",
     "LOADFONT", "GETFONT", "LOADIMAGE", "IMAGEPALETTE", "IMAGECOLORS", "SYSINFO$", "CAPABILITY",
+    "NEWIMAGE", "NEWMASK", "GGRAB", "GPIXEL", "IMAGEPIXEL", "IMAGEWIDTH", "IMAGEHEIGHT",
+    "MASKFROM", "LOADMASK",
     "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER", "BRIGHTNESS", "ARG$",
     "ABS", "SGN", "FILETYPE", "FSIZE", "FILENAME$", "FILEDIR$", "FILEEXT$", "FILEBASE$",
     "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$"
@@ -555,6 +557,15 @@ std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "SYSINFO$") return {1, true};
     if (instruction.name == "CAPABILITY") return {1, true};
     if (instruction.name == "UNLOADIMAGE") return {1, false};
+    if (instruction.name == "SAVEIMAGE") return {3, false};
+    if (instruction.name == "SETPIXEL") return {4, false};
+    if (instruction.name == "NEWIMAGE") return {2, true};
+    if (instruction.name == "NEWMASK" || instruction.name == "MASKFROM" ||
+        instruction.name == "GPIXEL") return {2, true};
+    if (instruction.name == "GGRAB") return {4, true};
+    if (instruction.name == "IMAGEPIXEL") return {3, true};
+    if (instruction.name == "IMAGEWIDTH" || instruction.name == "IMAGEHEIGHT" ||
+        instruction.name == "LOADMASK") return {1, true};
     if (instruction.name == "BLIT") return {3, false};
     if (instruction.name == "CLS") return {2, false};
     if (instruction.name == "ROTATE") return {1, false};
@@ -1504,9 +1515,17 @@ private:
                             "IMAGEPALETTE() expects an image handle and a colour index" :
                             "IMAGEPALETTE expects an image handle and optional first index and count");
                 } else if (instruction.name == "BLIT") {
-                    if (passedArguments != 3 && passedArguments != 4)
+                    const std::size_t masked = !instruction.extra().parameters.empty() &&
+                        instruction.extra().parameters[0] == "MASK";
+                    if (passedArguments < 3 + masked || passedArguments > 4 + masked)
                         error(instruction,
-                            "BLIT expects image handle, x, y, and optional transparent index");
+                            "BLIT expects [MASK mask,] image handle, x, y, and optional transparent index");
+                } else if (instruction.name == "NEWIMAGE") {
+                    if (passedArguments != 2 && passedArguments != 3)
+                        error(instruction, "NEWIMAGE expects width, height and optional fill index");
+                } else if (instruction.name == "GGRAB") {
+                    if (passedArguments != 4 && passedArguments != 5)
+                        error(instruction, "GGRAB expects x, y, width, height and optional image");
                 } else if (instruction.name == "CLS") {
                     if (passedArguments != 0 && passedArguments != 2)
                         error(instruction, "CLS expects no colors or ink and paper colors");
@@ -2794,6 +2813,20 @@ private:
                 code_.back().mutableExtra().parameters = std::move(options);
                 return;
             }
+            if (name.text == "SAVEIMAGE") {
+                // SAVEIMAGE image, path$ [FORCE]
+                expression();
+                if (!match(Kind::Comma)) error(peek(), "expected ',' after SAVEIMAGE handle");
+                expression();
+                const bool force = check(Kind::Identifier) &&
+                                   uppercaseAscii(peek().text) == "FORCE";
+                if (force) advance();
+                emit(Op::Push, name, force ? 1.0 : 0.0);
+                if (!commandArgumentTerminator())
+                    error(peek(), "expected end of statement after SAVEIMAGE arguments");
+                emitCall(name, 3, false);
+                return;
+            }
             if (name.text == "LINE") {
                 const bool hasChannelArgument = match(Kind::Hash);
                 if (hasChannelArgument) {
@@ -2854,6 +2887,12 @@ private:
                 name.text == "FONT" || name.text == "GFONT" ||
                 name.text == "CLS" || name.text == "WINDOW" || name.text == "CLOSEWINDOW" ||
                 name.text == "XFER";
+            const bool blitMask = name.text == "BLIT" && check(Kind::Identifier) &&
+                uppercaseAscii(peek().text) == "MASK" && tokens_.has(current_ + 1) &&
+                tokens_[current_ + 1].kind != Kind::Equal &&
+                tokens_[current_ + 1].kind != Kind::Comma &&
+                tokens_[current_ + 1].kind != Kind::LeftParen;
+            if (blitMask) advance();
             const bool blitMap = name.text == "BLIT" && check(Kind::Identifier) &&
                 uppercaseAscii(peek().text) == "MAP" && tokens_.has(current_ + 1) &&
                 tokens_[current_ + 1].kind != Kind::Equal &&
@@ -2875,6 +2914,7 @@ private:
             const std::size_t arguments = commandArguments();
             emitCall(name, arguments, false, {}, hasChannelArgument);
             if (blitMap) code_.back().mutableExtra().parameters = {std::string("MAP")};
+            if (blitMask) code_.back().mutableExtra().parameters = {std::string("MASK")};
             return;
         }
         if (check(Kind::BuiltinFunction) && peek().text == "TASK" &&

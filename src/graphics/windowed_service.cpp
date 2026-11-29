@@ -377,6 +377,19 @@ void WindowedService::applyChannelDefaults(SessionId session, bool allSessions,
     }
 }
 
+bool WindowedService::readRow(SessionId session, ChannelId channel, Point start,
+                              std::size_t count, std::uint8_t* out) {
+    auto& source = canvas(session, channel);
+    if (start.x < 0 || start.y < 0 || static_cast<std::uint32_t>(start.y) >= source.height() ||
+        static_cast<std::uint64_t>(start.x) + count > source.width())
+        return false;
+    for (std::size_t i = 0; i < count; ++i)
+        out[i] = static_cast<std::uint8_t>(source.pixel(
+            static_cast<std::uint32_t>(start.x) + static_cast<std::uint32_t>(i),
+            static_cast<std::uint32_t>(start.y)));
+    return true;
+}
+
 void WindowedService::drawIndexedRow(SessionId session, ChannelId channel,
                                      Point topLeft, const std::uint8_t* pixels,
                                      std::size_t count,
