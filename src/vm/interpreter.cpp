@@ -3192,28 +3192,68 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                         return fill == 1;
                     };
                     if (instruction.name == "BLIT") {
-                        const auto handle = integerArgument(0,
+                        const bool masked = !instruction.extra().parameters.empty() &&
+                            instruction.extra().parameters[0] == "MASK";
+                        const std::size_t o = masked ? 1 : 0;
+                        const auto handle = integerArgument(o,
                             "bitmap handle must be a positive integer");
                         if (handle <= 0)
                             runtimeError(instruction, "bitmap handle must be a positive integer");
                         const auto destination = graphics::Point{
-                            pixelArgument(1, "pixel coordinate out of range"),
-                            pixelArgument(2, "pixel coordinate out of range")};
+                            pixelArgument(o + 1, "pixel coordinate out of range"),
+                            pixelArgument(o + 2, "pixel coordinate out of range")};
                         const auto bitmapHandle = static_cast<graphics::BitmapHandle>(handle);
                         const auto& bitmap = bitmapRegistry_.get(bitmapHandle);
+                        if (bitmap.isMask())
+                            runtimeError(instruction, "BLIT needs an image, not a mask");
                         const auto info = bitmap.info();
                         std::optional<graphics::ColorIndex> transparent;
-                        if (arguments.size() > 3) {
-                            const auto index = integerArgument(3,
+                        if (arguments.size() > o + 3) {
+                            const auto index = integerArgument(o + 3,
                                 "transparent palette index must be an integer from 0 to 15");
                             if (index < 0 || index > 15)
                                 runtimeError(instruction,
                                     "transparent palette index must be from 0 to 15");
                             transparent = static_cast<graphics::ColorIndex>(index);
                         }
+                        if (masked) {
+                            const auto maskHandle = integerArgument(0,
+                                "mask handle must be a positive integer");
+                            if (maskHandle <= 0)
+                                runtimeError(instruction, "mask handle must be a positive integer");
+                            const auto& mask = bitmapRegistry_.get(
+                                static_cast<graphics::BitmapHandle>(maskHandle));
+                            if (!mask.isMask())
+                                runtimeError(instruction, "BLIT MASK needs a mask handle");
+                            if (mask.info().width < info.width || mask.info().height < info.height)
+                                runtimeError(instruction, "mask is smaller than the image");
+                            constexpr auto skip = std::numeric_limits<graphics::ColorIndex>::max();
+                            std::vector<std::uint8_t> row, bits;
+                            graphics_->beginPresentationBatch(session_id_);
+                            try {
+                                for (std::uint32_t y = 0; y < info.height; ++y) {
+                                    const auto rowY = static_cast<std::int64_t>(destination.y) + y;
+                                    if (rowY < std::numeric_limits<std::int32_t>::min() ||
+                                        rowY > std::numeric_limits<std::int32_t>::max()) continue;
+                                    bitmap.readRow(y, row);
+                                    mask.readRow(y, bits);
+                                    for (std::uint32_t x = 0; x < info.width; ++x)
+                                        if (!bits[x] || (transparent && row[x] == *transparent))
+                                            row[x] = skip;
+                                    graphics_->drawIndexedRow(session_id_, channel,
+                                        {destination.x, static_cast<std::int32_t>(rowY)},
+                                        row.data(), row.size(), skip);
+                                }
+                            } catch (...) {
+                                try { graphics_->endPresentationBatch(session_id_); } catch (...) {}
+                                throw;
+                            }
+                            graphics_->endPresentationBatch(session_id_);
+                        }
                         const bool mapped = !instruction.extra().parameters.empty() &&
                             instruction.extra().parameters[0] == "MAP";
-                        if (!mapped) {
+                        if (masked) {
+                        } else if (!mapped) {
                             // Raw index copy: one present for a cached image, one per
                             // band of rows for a streamed one.
                             std::vector<std::uint8_t> scratch;
@@ -3550,6 +3590,153 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     } catch (const std::invalid_argument& error) {
                         runtimeError(instruction, error.what());
                     }
+                } else if (instruction.name == "NEWIMAGE" || instruction.name == "NEWMASK" ||
+                           instruction.name == "GGRAB" || instruction.name == "GPIXEL" ||
+                           instruction.name == "IMAGEPIXEL" || instruction.name == "IMAGEWIDTH" ||
+                           instruction.name == "IMAGEHEIGHT" || instruction.name == "MASKFROM" ||
+                           instruction.name == "LOADMASK" || instruction.name == "SETPIXEL" ||
+                           instruction.name == "SAVEIMAGE") {
+                    const auto requireGraphics = [&]() {
+                        if (!graphics_)
+                            throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                        "graphics service unavailable");
+                    };
+                    const auto coordinate = [&](std::size_t index) {
+                        const auto* number = std::get_if<double>(&arguments[index]);
+                        if (!number || !std::isfinite(*number))
+                            runtimeError(instruction, "numeric coordinate required");
+                        return static_cast<std::int64_t>(std::max(-1e9, std::min(1e9,
+                            std::floor(*number))));
+                    };
+                    const auto handleArgument = [&](std::size_t index) {
+                        return static_cast<graphics::BitmapHandle>(integerArgument(index,
+                            "bitmap handle must be a positive integer", 1,
+                            std::numeric_limits<std::uint32_t>::max()));
+                    };
+                    const auto displayPalette = [&]() {
+                        graphics::BitmapPalette palette{};
+                        const auto size = std::min<std::size_t>(16,
+                            graphics_->windowInfo(session_id_, 1).paletteSize);
+                        for (std::size_t i = 0; i < size; ++i) {
+                            const auto color = graphics_->paletteColor(session_id_, 1,
+                                static_cast<std::uint16_t>(i));
+                            palette[i] = {color.red, color.green, color.blue};
+                        }
+                        return palette;
+                    };
+                    try {
+                        const auto& name = instruction.name;
+                        if (name == "NEWIMAGE") {
+                            requireGraphics();
+                            const auto width = integerArgument(0, "image width must be 1..2048", 1, 2048);
+                            const auto height = integerArgument(1, "image height must be 1..2048", 1, 2048);
+                            const auto fill = arguments.size() > 2 ? integerArgument(2,
+                                "fill index must be 0..15", 0, 15) : 0;
+                            pushValue(static_cast<double>(bitmapRegistry_.add(
+                                graphics::IndexedBitmap::createRam(
+                                    width, height, displayPalette(), static_cast<std::uint8_t>(fill))
+                                )));
+                        } else if (name == "NEWMASK") {
+                            const auto width = integerArgument(0, "mask width must be 1..2048", 1, 2048);
+                            const auto height = integerArgument(1, "mask height must be 1..2048", 1, 2048);
+                            pushValue(static_cast<double>(bitmapRegistry_.add(
+                                graphics::IndexedBitmap::createMask(width, height))));
+                        } else if (name == "GGRAB") {
+                            requireGraphics();
+                            const auto info = graphics_->windowInfo(session_id_, 1);
+                            auto x0 = coordinate(0), y0 = coordinate(1);
+                            auto x1 = x0 + coordinate(2), y1 = y0 + coordinate(3);
+                            x0 = std::max<std::int64_t>(x0, 0);
+                            y0 = std::max<std::int64_t>(y0, 0);
+                            x1 = std::min<std::int64_t>(x1, info.width);
+                            y1 = std::min<std::int64_t>(y1, info.height);
+                            if (x1 <= x0 || y1 <= y0)
+                                runtimeError(instruction, "GGRAB rectangle is empty or outside the window");
+                            const auto width = static_cast<std::uint32_t>(x1 - x0);
+                            const auto height = static_cast<std::uint32_t>(y1 - y0);
+                            graphics::BitmapHandle target = 0;
+                            if (arguments.size() > 4) {
+                                target = handleArgument(4);
+                                const auto& into = bitmapRegistry_.get(target);
+                                if (!into.isRam() || into.isMask())
+                                    runtimeError(instruction, "GGRAB target must be a RAM image");
+                                if (into.info().width < width || into.info().height < height)
+                                    runtimeError(instruction, "GGRAB target image is too small");
+                            } else {
+                                target = bitmapRegistry_.add(graphics::IndexedBitmap::createRam(
+                                    width, height, displayPalette(), 0));
+                            }
+                            auto& image = bitmapRegistry_.mutableGet(target);
+                            std::vector<std::uint8_t> row(width);
+                            for (std::uint32_t y = 0; y < height; ++y) {
+                                if (!graphics_->readRow(session_id_, 1,
+                                        {static_cast<std::int32_t>(x0),
+                                         static_cast<std::int32_t>(y0 + y)}, width, row.data()))
+                                    runtimeError(instruction, "window pixels are unavailable");
+                                for (std::uint32_t x = 0; x < width; ++x)
+                                    image.setPixel(x, y, row[x]);
+                            }
+                            pushValue(static_cast<double>(target));
+                        } else if (name == "GPIXEL") {
+                            requireGraphics();
+                            std::uint8_t value = 0;
+                            const auto x = coordinate(0), y = coordinate(1);
+                            const bool inside = x >= 0 && y >= 0 && x < 65536 && y < 65536 &&
+                                graphics_->readRow(session_id_, 1,
+                                    {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)},
+                                    1, &value);
+                            pushValue(inside ? static_cast<double>(value) : -1.0);
+                        } else if (name == "IMAGEWIDTH" || name == "IMAGEHEIGHT") {
+                            const auto info = bitmapRegistry_.get(handleArgument(0)).info();
+                            pushValue(static_cast<double>(name == "IMAGEWIDTH" ? info.width : info.height));
+                        } else if (name == "IMAGEPIXEL") {
+                            const auto& image = bitmapRegistry_.get(handleArgument(0));
+                            const auto x = coordinate(1), y = coordinate(2);
+                            int value = -1;
+                            if (x >= 0 && y >= 0 && x < image.info().width && y < image.info().height) {
+                                std::vector<std::uint8_t> row;
+                                image.readRow(static_cast<std::uint32_t>(y), row);
+                                value = row[static_cast<std::size_t>(x)];
+                            }
+                            pushValue(static_cast<double>(value));
+                        } else if (name == "SETPIXEL") {
+                            auto& image = bitmapRegistry_.mutableGet(handleArgument(0));
+                            if (!image.isRam())
+                                runtimeError(instruction, "SETPIXEL needs a RAM image or mask");
+                            const auto value = integerArgument(3, image.isMask() ?
+                                "mask value must be 0 or 1" : "pixel index must be 0..15",
+                                0, image.isMask() ? 1 : 15);
+                            const auto x = coordinate(1), y = coordinate(2);
+                            if (x >= 0 && y >= 0 && x < image.info().width && y < image.info().height)
+                                image.setPixel(static_cast<std::uint32_t>(x),
+                                               static_cast<std::uint32_t>(y),
+                                               static_cast<std::uint8_t>(value));
+                        } else if (name == "MASKFROM") {
+                            const auto& source = bitmapRegistry_.get(handleArgument(0));
+                            if (source.isMask()) runtimeError(instruction, "MASKFROM needs an image");
+                            const auto key = integerArgument(1, "key index must be 0..15", 0, 15);
+                            const auto info = source.info();
+                            auto mask = graphics::IndexedBitmap::createMask(info.width, info.height);
+                            std::vector<std::uint8_t> row;
+                            for (std::uint32_t y = 0; y < info.height; ++y) {
+                                source.readRow(y, row);
+                                for (std::uint32_t x = 0; x < info.width; ++x)
+                                    if (row[x] != key) mask->setPixel(x, y, 1);
+                            }
+                            pushValue(static_cast<double>(bitmapRegistry_.add(std::move(mask))));
+                        } else if (name == "LOADMASK") {
+                            const auto* path = std::get_if<std::string>(&arguments[0]);
+                            if (!path) runtimeError(instruction, "mask path must be a string");
+                            pushValue(static_cast<double>(bitmapRegistry_.loadMask(*path)));
+                        } else {
+                            const auto* path = std::get_if<std::string>(&arguments[1]);
+                            if (!path) runtimeError(instruction, "image path must be a string");
+                            const auto* force = std::get_if<double>(&arguments[2]);
+                            bitmapRegistry_.save(handleArgument(0), *path, force && *force != 0);
+                        }
+                    } catch (const std::invalid_argument& error) {
+                        runtimeError(instruction, error.what());
+                    }
                 } else if (instruction.name == "LOADFONT") {
                     const auto* path = std::get_if<std::string>(&arguments[0]);
                     if (!path) runtimeError(instruction, "font path must be a string");
@@ -3589,7 +3776,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     const auto* query = std::get_if<std::string>(&arguments[0]);
                     if (!query) runtimeError(instruction,
                         "capability query must be a string");
-                    if (*query == "image.rawblit") {
+                    if (*query == "image.rawblit" || *query == "image.ram") {
                         pushValue(1.0);
                         break;
                     }

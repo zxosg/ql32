@@ -3042,6 +3042,84 @@ void testDisplayDefaultsParser() {
             "formatted defaults must parse back");
 }
 
+void testRamImagesGrabSaveAndMask() {
+    const auto root = std::filesystem::temp_directory_path() /
+        ("ql32-images-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(root);
+    try {
+        auto storage = std::make_shared<ql32::platform::linux_host::DirectoryStorage>(root);
+        auto graphics = std::make_shared<WindowedService>(
+            32, 24, std::make_shared<CapturingPresenter>());
+        ql32::Interpreter interpreter(storage, {}, {}, graphics);
+        std::ostringstream out;
+        const auto run = [&](const char* source) {
+            try { interpreter.execute(source, out); } catch (...) { throw; }
+        };
+        const auto fails = [&](const char* source, const char* text) {
+            try { interpreter.execute(source, out); } catch (const std::runtime_error& error) {
+                return std::string(error.what()).find(text) != std::string::npos;
+            }
+            return false;
+        };
+        const auto value = [&](const char* expression) {
+            std::ostringstream captured;
+            interpreter.execute(std::string("PRINT #0,") + expression + "\n", captured);
+            if (captured.str().empty()) throw std::runtime_error(std::string("no output for ") + expression);
+            return std::stoi(captured.str());
+        };
+        const auto& canvas = graphics->windowManager().canvas(
+            (run("INK 5\nPLOT 0,0\n"), graphics->windowManager().compositionOrder().front().id));
+
+        require(value("CAPABILITY(\"image.ram\")") == 1, "image.ram capability missing");
+        run("INK 5\nRECT 2,3,4,3,1\nINK 6\nPLOT 9,9\n");
+        run("g = GGRAB(2,3,4,3)\n");
+        require(value("IMAGEWIDTH(g)") == 4 && value("IMAGEHEIGHT(g)") == 3 &&
+                value("IMAGEPIXEL(g,0,0)") == 5 && value("IMAGEPIXEL(g,9,9)") == -1,
+                "GGRAB did not copy the rectangle");
+        require(value("GPIXEL(9,9)") == 6 && value("GPIXEL(-1,0)") == -1 &&
+                value("GPIXEL(32,0)") == -1, "GPIXEL bounds are wrong");
+        run("g2 = GGRAB(30,22,10,10)\n");
+        require(value("IMAGEWIDTH(g2)") == 2 && value("IMAGEHEIGHT(g2)") == 2,
+                "GGRAB did not clip to the window");
+        require(fails("x = GGRAB(40,0,5,5)\n", "empty"), "empty GGRAB accepted");
+        require(fails("x = GGRAB(0,0,8,8,g)\n", "too small"), "small GGRAB target accepted");
+        run("n = NEWIMAGE(3,2,4)\nSETPIXEL n,1,1,9\nSETPIXEL n,50,50,1\n");
+        require(value("IMAGEPIXEL(n,1,1)") == 9 && value("IMAGEPIXEL(n,0,0)") == 4 &&
+                value("IMAGEPIXEL(n,2,1)") == 4, "SETPIXEL/NEWIMAGE fill wrong");
+        require(fails("SETPIXEL n,0,0,16\n", "0..15"), "SETPIXEL accepted index 16");
+        require(fails("x = NEWIMAGE(0,5)\n", "1..2048"), "zero-size NEWIMAGE accepted");
+
+        run("SAVEIMAGE g,\"g.qimg\"\n");
+        require(fails("SAVEIMAGE g,\"g.qimg\"\n", "FORCE"), "SAVEIMAGE overwrote silently");
+        run("SAVEIMAGE g,\"g.qimg\" FORCE\nr = LOADIMAGE(\"g.qimg\")\n");
+        require(value("IMAGEWIDTH(r)") == 4 && value("IMAGEPIXEL(r,3,2)") == 5 &&
+                value("IMAGEPALETTE(r,5)") == value("IMAGEPALETTE(g,5)"),
+                "SAVEIMAGE/LOADIMAGE round trip differs");
+
+        run("CLS\nINK 3\nRECT 0,0,32,24,1\nm = NEWMASK(3,2)\nSETPIXEL m,0,0,1\n"
+            "SETPIXEL m,2,1,1\nn = NEWIMAGE(3,2,8)\nBLIT MASK m,n,10,10\n");
+        require(value("GPIXEL(10,10)") == 8 && value("GPIXEL(11,10)") == 3 &&
+                value("GPIXEL(12,11)") == 8 && value("GPIXEL(10,11)") == 3,
+                "masked BLIT did not honour the mask");
+        run("BLIT MASK m,n,10,14,8\n");
+        require(value("GPIXEL(10,14)") == 3, "mask plus key must skip key pixels");
+        run("BLIT MASK m,n,-1,-1\nBLIT MASK m,n,31,23\n");
+        require(value("GPIXEL(0,0)") == 3 || value("GPIXEL(0,0)") == 8, "clipped mask blit failed");
+        run("k = MASKFROM(g,5)\nSAVEIMAGE m,\"m.qimg\"\nlm = LOADMASK(\"m.qimg\")\n");
+        require(value("IMAGEPIXEL(k,0,0)") == 0 && value("IMAGEPIXEL(lm,2,1)") == 1 &&
+                value("IMAGEPIXEL(lm,1,1)") == 0, "mask conversion or round trip failed");
+        require(fails("BLIT m,0,0\n", "not a mask"), "BLIT accepted a mask as an image");
+        require(fails("BLIT MASK n,n,0,0\n", "mask handle"), "BLIT MASK accepted an image");
+        require(fails("x = NEWIMAGE(2048,2048)\n", "image memory"), "oversize RAM image accepted");
+        run("UNLOADIMAGE g\n");
+        require(fails("x = IMAGEWIDTH(g)\n", "unknown bitmap handle"), "freed image still usable");
+    } catch (...) {
+        std::filesystem::remove_all(root);
+        throw;
+    }
+    std::filesystem::remove_all(root);
+}
+
 void testDefaultsCommand() {
     const auto root = std::filesystem::temp_directory_path() /
         ("ql32-defaults-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -3259,6 +3337,7 @@ int main() {
     testBrightnessCommandAndQuery();
     testDisplayDefaultsParser();
     testDefaultsCommand();
+    testRamImagesGrabSaveAndMask();
     testTileCommandIsSupervisorOnly();
     testMenuEnableCommandChangesNextPresentation();
     testMenuEnableRejectsInvalidValuesAndUnknownItems();
