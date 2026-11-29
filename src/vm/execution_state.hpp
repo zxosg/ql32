@@ -86,6 +86,8 @@ struct PendingKey {
     bool text = false;
 };
 struct VMExecutionState {
+    // Reused by graphics statements so a drawing loop does not allocate.
+    std::vector<StackEntry> graphicsArgumentScratch;
     std::optional<PendingKey> pendingKey;
     bool interactiveSubmission = false;
     std::unique_ptr<TrapState> traps;

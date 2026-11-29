@@ -210,6 +210,8 @@ private:
     // Session-local text mirrors keyed by resolved source endpoint.
     std::map<runtime::ChannelId, std::vector<Mirror>> mirrors_;
     bool emittingMirror_ = false;
+    // Reused by graphics statements so a hot drawing loop does not allocate.
+    std::vector<runtime::ChannelId> graphicsTargetScratch_;
     std::vector<runtime::ChannelId> executionChannels_;
     bool interactiveCommandExecution_ = false;
     bool persistentSessionResources_ = false;

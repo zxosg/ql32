@@ -1229,7 +1229,13 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             return ExecutionStatus::ProgramStopped;
         case Op::Call: {
             if (state.diagnosticsEnabled && !instruction.builtin) ++state.procedureCalls;
-            std::vector<StackEntry> arguments(instruction.argCount());
+            const bool scratchArguments = instruction.builtin &&
+                isGraphicsCommandName(instruction.name);
+            std::vector<StackEntry> ownedArguments;
+            if (scratchArguments) state.graphicsArgumentScratch.clear();
+            std::vector<StackEntry>& arguments = scratchArguments ? state.graphicsArgumentScratch
+                                                                  : ownedArguments;
+            arguments.resize(instruction.argCount());
             for (std::size_t i = instruction.argCount(); i-- > 0;)
                 arguments[i] = popEntry();
             std::optional<runtime::ChannelId> selectedChannel;
@@ -3146,7 +3152,9 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     // Mirrored destinations receive the same command as-is and keep
                     // their own attributes; WINDOW and CLOSEWINDOW are never forwarded.
                     const auto sourceChannel = channel;
-                    std::vector<runtime::ChannelId> graphicsTargets{sourceChannel};
+                    auto& graphicsTargets = graphicsTargetScratch_;
+                    graphicsTargets.clear();
+                    graphicsTargets.push_back(sourceChannel);
                     if (instruction.name != "WINDOW" && instruction.name != "CLOSEWINDOW")
                         for (const auto destination : graphicsMirrorTargets(sourceChannel))
                             graphicsTargets.push_back(destination);
@@ -3283,7 +3291,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                 graphics_->endPresentationBatch(session_id_);
                             }
                         } else {
-                        const auto paletteSize = graphics_->windowInfo(session_id_, channel).paletteSize;
+                        const auto paletteSize = graphics_->windowPaletteSize(session_id_, channel);
                         std::array<graphics::ColorIndex, 16> paletteMap{};
                         for (std::size_t sourceIndex = 0;
                              sourceIndex < paletteMap.size(); ++sourceIndex) {
@@ -3382,7 +3390,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                         graphics_->closeWindow(session_id_, channel);
                     } else if (instruction.name == "INK" || instruction.name == "PAPER") {
                         const auto color = integerArgument(0, "color index must be a nonnegative integer");
-                        const auto paletteSize = graphics_->windowInfo(session_id_, channel).paletteSize;
+                        const auto paletteSize = graphics_->windowPaletteSize(session_id_, channel);
                         if (color < 0 || static_cast<std::uint32_t>(color) >= paletteSize)
                             runtimeError(instruction, "color index exceeds the current window palette");
                         if (instruction.name == "INK")
@@ -4539,7 +4547,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
                                                 "graphics service unavailable");
                 const auto channel = resolveChannel(1);
-                const auto paletteSize = graphics_->windowInfo(session_id_, channel).paletteSize;
+                const auto paletteSize = graphics_->windowPaletteSize(session_id_, channel);
                 if (static_cast<std::uint32_t>(value) >= paletteSize)
                     runtimeError(instruction, "PRINT color index exceeds the current window palette");
                 if (instruction.name == "INK")

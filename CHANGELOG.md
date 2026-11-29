@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Faster graphics statements, part 2: `INK`/`PAPER` validate against a cheap palette-size query instead of a full window-info build, and drawing statements reuse their argument and target vectors instead of allocating per call. CYD us/statement: INK 392 -> 112, PLOT 502 -> 242, RECT 750 -> 505, BLIT 13x13 980 -> 637; Tenstar: INK 312 -> 52, PLOT 405 -> 160, RECT 13x13 352 -> 243, BLIT 13x13 460 -> 320.
 - Added RAM images and masks (image-commands plan phase 1): `NEWIMAGE`, `GGRAB` (screen rectangle to a RAM image, also into an existing one), `GPIXEL`, `IMAGEPIXEL`, `SETPIXEL`, `IMAGEWIDTH/HEIGHT`, `SAVEIMAGE ... [FORCE]`, `NEWMASK`, `MASKFROM`, `LOADMASK`, `BLIT MASK m,image,x,y` and `CAPABILITY("image.ram")`. Per-session RAM budget: 24 KB on the CYD, 512 KB on Tenstar. 8-bit images and image channels are not part of this phase.
 - Faster graphics statements: `INK`, `OVER`, `PLOT`, `RECT`, `BLIT` and the other drawing commands skip the long builtin-name comparison chain in the VM. On the CYD, `RECT` drops from about 1.20 ms to 0.75 ms, `BLIT` 13x13 from 1.40 to 0.98 ms, `INK` from 0.73 to 0.40 ms per statement. The rect cost is independent of its size (1x1 to 100x100); the rest was fixed per-statement overhead.
 - Fixed the boot-time `ql32.cfg` palette being undone when the startup program ended: `DEFAULTS ALL`/`LOAD` now make the palette the baseline, so the BLIT palette restore at program end does not revert it.

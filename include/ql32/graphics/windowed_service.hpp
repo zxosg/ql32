@@ -98,6 +98,7 @@ public:
     void resetUpdateState(SessionId session) override;
     WindowInfo windowInfo(SessionId session) override;
     WindowInfo windowInfo(SessionId session, ChannelId channel) override;
+    std::uint16_t windowPaletteSize(SessionId session, ChannelId channel) override;
     RgbColor paletteColor(SessionId session, std::uint16_t index) override;
     RgbColor paletteColor(SessionId session, ChannelId channel,
                           std::uint16_t index) override;

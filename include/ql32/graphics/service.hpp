@@ -312,6 +312,10 @@ public:
         (void)channel;
         return windowInfo(session);
     }
+    // Cheap palette-size query for per-statement validation (INK/PAPER).
+    virtual std::uint16_t windowPaletteSize(SessionId session, ChannelId channel) {
+        return windowInfo(session, channel).paletteSize;
+    }
     virtual RgbColor paletteColor(SessionId session, std::uint16_t index) = 0;
     virtual RgbColor paletteColor(SessionId session, ChannelId channel,
                                   std::uint16_t index) {
