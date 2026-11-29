@@ -110,6 +110,19 @@ void testDialogFlagsAreAvailableFromQl32Include() {
             "ql32.inc dialog option constants were missing or had incorrect values");
 }
 
+void testListFormatConstantsAreAvailableFromQl32Include() {
+    const auto sourceRoot = std::filesystem::path(__FILE__).parent_path().parent_path();
+    auto storage = std::make_shared<ql32::platform::linux_host::DirectoryStorage>(
+        sourceRoot / "data");
+    ql32::Interpreter interpreter(storage);
+    std::ostringstream output;
+    interpreter.executeResumable(
+        "INCLUDE \"ql32.inc\"\n"
+        "PRINT KListRaw;\",\";KListIndent;\",\";KListColour;\",\";KListBoth\n",
+        output);
+    require(output.str() == "0,1,2,3\n", "ql32.inc LIST FORMAT constants were missing or wrong");
+}
+
 void testSystemInfoConstantsAreAvailableFromQl32Include() {
     const auto sourceRoot = std::filesystem::path(__FILE__).parent_path().parent_path();
     auto storage = std::make_shared<ql32::platform::linux_host::DirectoryStorage>(
@@ -283,6 +296,7 @@ int main() {
         testIncludeInNumberedProgram();
         testDialogFlagsAreAvailableFromQl32Include();
         testSystemInfoConstantsAreAvailableFromQl32Include();
+        testListFormatConstantsAreAvailableFromQl32Include();
         testIncludeSafetyAndPlacement();
         testIncludeFollowsIncludingFileDevice();
         testIncludeDefaultDeviceUnchanged();

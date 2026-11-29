@@ -205,3 +205,9 @@ CONST KOpenResourceBusy = -22
 CONST KFileMissing = -1
 CONST KFileRegular = 0
 CONST KFileDir = 1
+
+' LIST FORMAT settings (QL/32-specific)
+CONST KListRaw = 0
+CONST KListIndent = 1
+CONST KListColour = 2
+CONST KListBoth = 3
