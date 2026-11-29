@@ -342,6 +342,20 @@ first change is restored (a retained final image is then shown with the
 restored palette). Image readers and handles belong to the interpreter
 session and are released when it is destroyed. QIMG v1 is not supported.
 
+RAM images and masks (QL/32-specific): `NEWIMAGE(w,h[,fill])` creates a
+writable 4-bit image carrying a copy of the display palette; `GGRAB(x,y,w,h
+[,image])` captures a window-#1 rectangle (clipped; unpresented `GUPDATE 0`
+drawing included) into a new RAM image or into an existing one; `GPIXEL(x,y)`,
+`IMAGEPIXEL(h,x,y)` read indices (-1 outside); `SETPIXEL h,x,y,v` writes RAM
+images (0..15) and masks (0/1); `SAVEIMAGE h,path$ [FORCE]` writes QIMG v2 and
+refuses to replace a file without `FORCE`. A mask is a separate 1-bit image
+(`NEWMASK`, `MASKFROM(h,key)`, `LOADMASK(path$)`); `BLIT MASK m,h,x,y[,key]`
+draws only pixels whose mask bit is 1 (and, with `key`, whose index differs
+from it). RAM images and masks belong to the session and count against its
+image budget (CYD 24 KB total and 16 KB per image, Tenstar 512 KB / 256 KB,
+host 8 MB / 1 MB); exceeding it is a trappable error. `CAPABILITY("image.ram")`
+is 1. Not yet provided: 8-bit images, image-backed channels, scaled blits.
+
 `GCOPY [#channel,] sx,sy,w,h,dx,dy[,op[,fill]]` copies the pixel rectangle
 `(sx,sy,w,h)` to `(dx,dy)` within one window (QL/32-specific; SuperBASIC,
 SMSQ/E and QPC have no rectangle-copy command). Coordinates are window-relative

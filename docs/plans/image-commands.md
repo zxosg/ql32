@@ -1,6 +1,6 @@
 # Image and bitmap commands: roadmap
 
-Status: design only, nothing implemented. Written against `origin/main` after #118 (`DEFAULTS`) and the raw-BLIT/palette
+Status: phase 1 implemented (RAM images, GGRAB, GPIXEL, IMAGEPIXEL, SETPIXEL, SAVEIMAGE, masks, BLIT MASK; `BLIT MASK` takes the mask first, GGRAB/GPIXEL use window #1); phases 2-4 not started. Written against `origin/main` after #118 (`DEFAULTS`) and the raw-BLIT/palette
 work (#116, #119). Costs are estimates unless stated. Builds on `docs/plans/sprites.md`, `docs/plans/blit-palette-model.md`
 and `docs/plans/display-defaults.md`.
 

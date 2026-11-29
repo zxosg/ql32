@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added RAM images and masks (image-commands plan phase 1): `NEWIMAGE`, `GGRAB` (screen rectangle to a RAM image, also into an existing one), `GPIXEL`, `IMAGEPIXEL`, `SETPIXEL`, `IMAGEWIDTH/HEIGHT`, `SAVEIMAGE ... [FORCE]`, `NEWMASK`, `MASKFROM`, `LOADMASK`, `BLIT MASK m,image,x,y` and `CAPABILITY("image.ram")`. Per-session RAM budget: 24 KB on the CYD, 512 KB on Tenstar. 8-bit images and image channels are not part of this phase.
 - Fixed the boot-time `ql32.cfg` palette being undone when the startup program ended: `DEFAULTS ALL`/`LOAD` now make the palette the baseline, so the BLIT palette restore at program end does not revert it.
 - Added `DEFAULTS` (display/console factory reset): `DEFAULTS [FACTORY] [ALL]`, `DEFAULTS SAVE`, `DEFAULTS LOAD`, with user defaults in `FFS:ql32.cfg`/`SDC:ql32.cfg` (ink, paper, palette, brightness), applied at boot on CYD and Tenstar; see the language specification.
 - **Breaking:** `BLIT` now copies image indices unchanged (raw) instead of mapping colours to the nearest display colour; use `IMAGEPALETTE image%` first to show an image in its own colours, or `BLIT MAP` for the old behaviour. Added `IMAGEPALETTE image%[,first,count]`, `IMAGEPALETTE(image%,i)`, `IMAGECOLORS(image%)` and `CAPABILITY("image.rawblit")`. Images up to 4 KB of pixels are cached in RAM at `LOADIMAGE` and blit with one present. The display palette is restored when the program that changed it ends.

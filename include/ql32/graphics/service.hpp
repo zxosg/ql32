@@ -301,6 +301,12 @@ public:
     // Makes the current palette the baseline: nothing is restored later.
     virtual void commitPaletteState(SessionId) {}
 
+    // Reads `count` palette indices of one row starting at `start` into `out`
+    // (1 byte each). Returns false if the span is not fully inside the window.
+    virtual bool readRow(SessionId, ChannelId, Point, std::size_t, std::uint8_t*) {
+        return false;
+    }
+
     virtual WindowInfo windowInfo(SessionId session) = 0;
     virtual WindowInfo windowInfo(SessionId session, ChannelId channel) {
         (void)channel;
