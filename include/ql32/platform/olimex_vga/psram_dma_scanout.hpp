@@ -84,6 +84,9 @@ public:
         return PixelFormat::Rgb222;
 #endif
     }
+    // Copies one visible row as RGB222 bytes (R,G,B channel pairs, MSB first),
+    // resolving packed palette indices. Returns false for an invalid row.
+    bool readRowRgb222(std::uint32_t y, std::uint8_t* out, std::uint32_t count) const noexcept;
     void reportStatus() const;
 #if defined(QL32_OLIMEX_DMA_REFILL_PROFILE)
     // Times the pieces of the packed-4 row refill inside short critical

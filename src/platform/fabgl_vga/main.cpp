@@ -631,8 +631,14 @@ std::uint32_t lastDebugOverlayRefresh = 0;
 
 #if defined(QL32_BOARD_OLIMEX_ESP32_SBC_FABGL)
 ql32::runtime::YModemSource screenCaptureSource() {
+#if defined(QL32_OLIMEX_DMA_DISPLAY)
+    // The PSRAM-DMA image never initialises the FabGL canvas; read the scanout framebuffer.
+    const auto width = psramDmaScanout.width();
+    const auto height = psramDmaScanout.height();
+#else
     const auto width = static_cast<std::uint32_t>(canvas.getWidth());
     const auto height = static_cast<std::uint32_t>(canvas.getHeight());
+#endif
     constexpr std::uint32_t headerSize = 54;
     const std::uint32_t rowBytes = (width * 3 + 3) & ~3u;
     const std::uint32_t imageSize = rowBytes * height;
@@ -649,7 +655,9 @@ ql32::runtime::YModemSource screenCaptureSource() {
     put32(2, headerSize + imageSize); put32(10, headerSize); put32(14, 40);
     put32(18, width); put32(22, height); put16(26, 1); put16(28, 24);
     put32(34, imageSize); put32(38, 2835); put32(42, 2835);
+#if !defined(QL32_OLIMEX_DMA_DISPLAY)
     canvas.waitCompletion(true);
+#endif
     const std::string fileHeader(reinterpret_cast<const char*>(header.data()), header.size());
     ql32::runtime::YModemSource source;
     source.filename = "ql32-screen.bmp";
@@ -672,12 +680,24 @@ ql32::runtime::YModemSource screenCaptureSource() {
             const auto y = static_cast<int>(height - 1 - bitmapRow);
             const auto firstByte = static_cast<std::size_t>(bodyOffset % rowBytes);
             std::fill(row.begin(), row.end(), 0);
+#if defined(QL32_OLIMEX_DMA_DISPLAY)
+            static std::vector<std::uint8_t> rgb222;
+            rgb222.assign(width, 0);
+            (void)psramDmaScanout.readRowRgb222(static_cast<std::uint32_t>(y), rgb222.data(), width);
+            for (std::uint32_t x = 0; x < width; ++x) {
+                const auto c = rgb222[x];
+                row[x * 3] = static_cast<std::uint8_t>((c & 3u) * 85u);
+                row[x * 3 + 1] = static_cast<std::uint8_t>(((c >> 2) & 3u) * 85u);
+                row[x * 3 + 2] = static_cast<std::uint8_t>(((c >> 4) & 3u) * 85u);
+            }
+#else
             for (std::uint32_t x = 0; x < width; ++x) {
                 const auto color = canvas.getPixel(static_cast<int>(x), y);
                 row[x * 3] = color.B;
                 row[x * 3 + 1] = color.G;
                 row[x * 3 + 2] = color.R;
             }
+#endif
             const auto part = std::min(count - written, row.size() - firstByte);
             std::memcpy(destination + written, row.data() + firstByte, part);
             offset += part; written += part;
