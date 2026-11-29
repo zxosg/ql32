@@ -206,37 +206,43 @@ BitmapHandle BitmapRegistry::loadMask(const std::string& path) {
 }
 
 void BitmapRegistry::save(BitmapHandle handle, const std::string& path, bool force) {
+    const auto& bitmap = get(handle);
+    BitmapPalette palette{};
+    for (std::size_t i = 0; i < 16; ++i) {
+        const auto v = static_cast<std::uint8_t>(i ? 255 : 0);
+        palette[i] = bitmap.isMask() ? BitmapRgb{v, v, v} : bitmap.palette()[i];
+    }
+    saveRows(path, force, bitmap.info().width, bitmap.info().height, palette,
+             [&](std::uint32_t y, std::vector<std::uint8_t>& row) { bitmap.readRow(y, row); });
+}
+
+void BitmapRegistry::saveRows(const std::string& path, bool force, std::uint32_t width,
+                              std::uint32_t height, const BitmapPalette& palette,
+                              const RowSource& rows) {
     if (!storage_)
         throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
                                     "storage service unavailable");
-    const auto& bitmap = get(handle);
-    const auto info = bitmap.info();
     if (!force && storage_->exists(path))
         throw std::invalid_argument("file exists; use FORCE to overwrite");
     std::array<std::uint8_t, IndexedBitmap::HeaderSize> header{};
     header[0] = 'Q'; header[1] = 'I'; header[2] = 'M'; header[3] = 'G';
     header[4] = IndexedBitmap::Version;
     header[5] = 4;
-    const auto stride = (info.width + 1u) / 2u;
-    const std::uint32_t payload = stride * info.height;
-    header[6] = info.width & 0xFF; header[7] = info.width >> 8;
-    header[8] = info.height & 0xFF; header[9] = info.height >> 8;
+    const auto stride = (width + 1u) / 2u;
+    const std::uint32_t payload = stride * height;
+    header[6] = width & 0xFF; header[7] = width >> 8;
+    header[8] = height & 0xFF; header[9] = height >> 8;
     header[10] = stride & 0xFF; header[11] = stride >> 8;
     for (int i = 0; i < 4; ++i) header[12 + i] = (payload >> (8 * i)) & 0xFF;
-    for (std::size_t i = 0; i < 16; ++i) {
-        const BitmapRgb color = bitmap.isMask()
-            ? BitmapRgb{static_cast<std::uint8_t>(i ? 255 : 0), static_cast<std::uint8_t>(i ? 255 : 0),
-                        static_cast<std::uint8_t>(i ? 255 : 0)}
-            : bitmap.palette()[i];
-        std::copy(color.begin(), color.end(), header.begin() + 16 + i * 3);
-    }
+    for (std::size_t i = 0; i < 16; ++i)
+        std::copy(palette[i].begin(), palette[i].end(), header.begin() + 16 + i * 3);
     auto out = storage_->openWrite(path);
     out->write(header.data(), header.size());
     std::vector<std::uint8_t> row, packed(stride);
-    for (std::uint32_t y = 0; y < info.height; ++y) {
-        bitmap.readRow(y, row);
+    for (std::uint32_t y = 0; y < height; ++y) {
+        rows(y, row);
         std::fill(packed.begin(), packed.end(), 0);
-        for (std::uint32_t x = 0; x < info.width; ++x)
+        for (std::uint32_t x = 0; x < width; ++x)
             packed[x >> 1] |= (x & 1) ? (row[x] & 0x0F) : (row[x] << 4);
         out->write(packed.data(), packed.size());
     }

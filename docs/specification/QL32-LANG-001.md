@@ -351,7 +351,11 @@ images (0..15) and masks (0/1); `SAVEIMAGE h,path$ [FORCE]` writes QIMG v2 and
 refuses to replace a file without `FORCE`. A mask is a separate 1-bit image
 (`NEWMASK`, `MASKFROM(h,key)`, `LOADMASK(path$)`); `BLIT MASK m,h,x,y[,key]`
 draws only pixels whose mask bit is 1 (and, with `key`, whose index differs
-from it). RAM images and masks belong to the session and count against its
+from it). `BLITRECT [MASK m,] h,sx,sy,sw,sh,dx,dy[,key]` draws a clipped
+source sub-rectangle and a trailing `FLIP n` (1 horizontal, 2 vertical, 3 both)
+mirrors any `BLIT`/`BLITRECT` (and its mask); `CLONEIMAGE(h)` copies an image or
+mask into a new editable RAM image; `SAVESCREEN path$ [FORCE]` streams window #1
+to a QIMG file without a handle. RAM images and masks belong to the session and count against its
 image budget (CYD 24 KB total and 16 KB per image, Tenstar 512 KB / 256 KB,
 host 8 MB / 1 MB); exceeding it is a trappable error. `CAPABILITY("image.ram")`
 is 1. Not yet provided: 8-bit images, image-backed channels, scaled blits.

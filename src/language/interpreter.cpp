@@ -218,7 +218,7 @@ constexpr std::string_view builtinCommands[] = {
     "FLASH", "PLOT", "LINE", "RECT", "CIRCLE", "TEXT", "GCOPY",
     "FONT", "GFONT", "UNLOADFONT",
     "CLS", "ROTATE", "WINDOW",
-    "CLOSEWINDOW", "GUPDATE", "MODE", "TILE", "KILL", "TASKVIEW", "BLIT", "UNLOADIMAGE", "SAVEIMAGE", "SETPIXEL",
+    "CLOSEWINDOW", "GUPDATE", "MODE", "TILE", "KILL", "TASKVIEW", "BLIT", "BLITRECT", "UNLOADIMAGE", "SAVEIMAGE", "SAVESCREEN", "SETPIXEL",
     "OUT", "POKE", "POKE_W", "POKE_L",
     "DEALLOC", "XFER", "PAUSE", "RANDOMIZE", "MUSIC", "BEEP", "VOLUME"
 };
@@ -235,7 +235,7 @@ constexpr std::string_view builtinFunctions[] = {
     "GORIGINX", "GORIGINY", "GROTATION", "GPALETTESIZE", "GPALETTE$", "GX", "GY",
     "LOADFONT", "GETFONT", "LOADIMAGE", "IMAGEPALETTE", "IMAGECOLORS", "SYSINFO$", "CAPABILITY",
     "NEWIMAGE", "NEWMASK", "GGRAB", "GPIXEL", "IMAGEPIXEL", "IMAGEWIDTH", "IMAGEHEIGHT",
-    "MASKFROM", "LOADMASK",
+    "MASKFROM", "LOADMASK", "CLONEIMAGE",
     "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER", "BRIGHTNESS", "ARG$",
     "ABS", "SGN", "FILETYPE", "FSIZE", "FILENAME$", "FILEDIR$", "FILEEXT$", "FILEBASE$",
     "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$"
@@ -567,6 +567,9 @@ std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "IMAGEWIDTH" || instruction.name == "IMAGEHEIGHT" ||
         instruction.name == "LOADMASK") return {1, true};
     if (instruction.name == "BLIT") return {3, false};
+    if (instruction.name == "BLITRECT") return {7, false};
+    if (instruction.name == "SAVESCREEN") return {2, false};
+    if (instruction.name == "CLONEIMAGE") return {1, true};
     if (instruction.name == "CLS") return {2, false};
     if (instruction.name == "ROTATE") return {1, false};
     if (instruction.name == "WINDOW") return {4, false};
@@ -1514,12 +1517,17 @@ private:
                         error(instruction, instruction.expectsValue ?
                             "IMAGEPALETTE() expects an image handle and a colour index" :
                             "IMAGEPALETTE expects an image handle and optional first index and count");
-                } else if (instruction.name == "BLIT") {
-                    const std::size_t masked = !instruction.extra().parameters.empty() &&
-                        instruction.extra().parameters[0] == "MASK";
-                    if (passedArguments < 3 + masked || passedArguments > 4 + masked)
-                        error(instruction,
-                            "BLIT expects [MASK mask,] image handle, x, y, and optional transparent index");
+                } else if (instruction.name == "BLIT" || instruction.name == "BLITRECT") {
+                    const auto& options = instruction.extra().parameters;
+                    const std::size_t extras = (!options.empty() && options[0] == "MASK") +
+                        (options.size() > 1);
+                    const std::size_t base = instruction.name == "BLIT" ? 3 : 7;
+                    if (passedArguments < base + extras || passedArguments > base + 1 + extras)
+                        error(instruction, instruction.name == "BLIT" ?
+                            "BLIT expects [MASK mask,] image handle, x, y, optional transparent index and optional FLIP n" :
+                            "BLITRECT expects [MASK mask,] image handle, source x, y, width, height, destination x, y, optional transparent index and optional FLIP n");
+                } else if (instruction.name == "CLONEIMAGE") {
+                    if (passedArguments != 1) error(instruction, "CLONEIMAGE expects an image handle");
                 } else if (instruction.name == "NEWIMAGE") {
                     if (passedArguments != 2 && passedArguments != 3)
                         error(instruction, "NEWIMAGE expects width, height and optional fill index");
@@ -1539,7 +1547,8 @@ private:
                            instruction.name != "PALROT" &&
                            instruction.name != "PALSHIFT" &&
                            instruction.name != "PALFADE" &&
-                           instruction.name != "BLIT" &&
+                           instruction.name != "BLIT" && instruction.name != "BLITRECT" &&
+                           instruction.name != "SAVESCREEN" &&
                            instruction.name != "IMAGEPALETTE" &&
                            instruction.name != "LINE" &&
                            instruction.name != "MODE" &&
@@ -2813,10 +2822,13 @@ private:
                 code_.back().mutableExtra().parameters = std::move(options);
                 return;
             }
-            if (name.text == "SAVEIMAGE") {
-                // SAVEIMAGE image, path$ [FORCE]
-                expression();
-                if (!match(Kind::Comma)) error(peek(), "expected ',' after SAVEIMAGE handle");
+            if (name.text == "SAVEIMAGE" || name.text == "SAVESCREEN") {
+                // SAVEIMAGE image, path$ [FORCE]; SAVESCREEN path$ [FORCE]
+                const bool screen = name.text == "SAVESCREEN";
+                if (!screen) {
+                    expression();
+                    if (!match(Kind::Comma)) error(peek(), "expected ',' after SAVEIMAGE handle");
+                }
                 expression();
                 const bool force = check(Kind::Identifier) &&
                                    uppercaseAscii(peek().text) == "FORCE";
@@ -2824,7 +2836,7 @@ private:
                 emit(Op::Push, name, force ? 1.0 : 0.0);
                 if (!commandArgumentTerminator())
                     error(peek(), "expected end of statement after SAVEIMAGE arguments");
-                emitCall(name, 3, false);
+                emitCall(name, screen ? 2 : 3, false);
                 return;
             }
             if (name.text == "LINE") {
@@ -2883,11 +2895,12 @@ private:
                 name.text == "LINE" ||
                 name.text == "RECT" || name.text == "CIRCLE" || name.text == "TEXT" ||
                 name.text == "GCOPY" ||
-                name.text == "BLIT" ||
+                name.text == "BLIT" || name.text == "BLITRECT" ||
                 name.text == "FONT" || name.text == "GFONT" ||
                 name.text == "CLS" || name.text == "WINDOW" || name.text == "CLOSEWINDOW" ||
                 name.text == "XFER";
-            const bool blitMask = name.text == "BLIT" && check(Kind::Identifier) &&
+            const bool isBlit = name.text == "BLIT" || name.text == "BLITRECT";
+            const bool blitMask = isBlit && check(Kind::Identifier) &&
                 uppercaseAscii(peek().text) == "MASK" && tokens_.has(current_ + 1) &&
                 tokens_[current_ + 1].kind != Kind::Equal &&
                 tokens_[current_ + 1].kind != Kind::Comma &&
@@ -2911,10 +2924,19 @@ private:
                 if (channelOnlyCommand && commaAfterChannel && commandArgumentTerminator())
                     error(peek(), "unexpected ',' after graphics channel selector");
             }
-            const std::size_t arguments = commandArguments();
+            std::size_t arguments = commandArguments();
+            const bool blitFlip = isBlit && check(Kind::Identifier) &&
+                uppercaseAscii(peek().text) == "FLIP";
+            if (blitFlip) {
+                advance();
+                expression();
+                ++arguments;
+            }
             emitCall(name, arguments, false, {}, hasChannelArgument);
-            if (blitMap) code_.back().mutableExtra().parameters = {std::string("MAP")};
-            if (blitMask) code_.back().mutableExtra().parameters = {std::string("MASK")};
+            if (blitMap || blitMask || blitFlip)
+                code_.back().mutableExtra().parameters = {std::string(
+                    blitMask ? "MASK" : blitMap ? "MAP" : "-")};
+            if (blitFlip) code_.back().mutableExtra().parameters.push_back("FLIP");
             return;
         }
         if (check(Kind::BuiltinFunction) && peek().text == "TASK" &&
