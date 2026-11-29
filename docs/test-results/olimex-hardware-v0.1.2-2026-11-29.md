@@ -16,11 +16,11 @@ Serial-driven checks were done by the tester; display and input checks by the ow
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Boot, banner, `SYSINFO$(0..6)` | pass. Banner `version 0.1.2 compact`; `SYSINFO$` = `0.1.2`, `unknown`, `olimex_esp32_sbc_fabgl_rev_b`, `fabgl-vga 400x300 indexed4`, `ps2`, `ffs,sd`, `vga,ps2,sd,network,ffs,psram,audio`. `VER` on VGA not separately observed. |
+| 1 | Boot, banner, `SYSINFO$(0..6)` | pass. Banner `version 0.1.2 compact`; `SYSINFO$` = `0.1.2`, `unknown`, `olimex_esp32_sbc_fabgl_rev_b`, `fabgl-vga 400x300 indexed4`, `ps2`, `ffs,sd`, `vga,ps2,sd,network,ffs,psram,audio`. Owner: `VER` on VGA shows `ql32 0.1.2 compact`; PS/2 typing correct. |
 | 2 | Display / capability values per mode | pass. MODE 0/1/2 give `SYSINFO$(3)` and `CAPABILITY("display.width"/"height"/"depth")` = 320x200 / 320x240 / 400x300, depth 4 (live values, #96 holds). `display.backlight` = 0; `TRAP BRIGHTNESS 50` gives ERR 13. |
 | 3 | Startup splash | `examples/startup/startup.bas` (1,814 B) installed to `SDC:/startup.bas` (SDC is tried before FFS; no earlier startup existed). Boot log "Running SDC:/startup.bas", no errors. Owner: all five checks pass (centred at 400x300, nothing clipped, prompt typeable). |
 | 4 | Golden `tools/ql32-golden-device.py` | 16/16 pass |
-| 5 | Image phase 2 | pass: `GGRAB`, `BLITRECT`, `CLONEIMAGE` (clone and original independent, width 40) correct; `TRAP` on `BLIT`/`BLITRECT` with a bad handle gives ERR 2 (v0.1.2 fix works). `FLIP` returned expected-looking values, not asserted per pixel. |
+| 5 | Image phase 2 | pass: `GGRAB`, `BLITRECT`, `CLONEIMAGE` (clone and original independent, width 40) correct; `TRAP` on `BLIT`/`BLITRECT` with a bad handle gives ERR 2 (v0.1.2 fix works). Owner checked `FLIP` 1/2/3 on VGA with an asymmetric shape: all correct. |
 | 6 | `SAVESCREEN` | `SAVESCREEN "SDC:/shot.qimg"` writes 55,264 B: works on retro, so it is a usable alternative to the crashing `SCREEN`. To `FFS:` with `FORCE` it fails with ERR 12 and leaves a 4,096 B partial file (Bugs 2). |
 | 7 | `SCREEN` capture | still crashes: `assert failed: uxQueueMessagesWaiting queue.c:2086`, board reboots (Bugs 1). |
 | 8 | `HEAP STATS` | still "Heap dump is disabled in this firmware profile"; use `FREE()`. |
@@ -28,9 +28,9 @@ Serial-driven checks were done by the tester; display and input checks by the ow
 | 10 | Storage FFS and SDC | pass: MKDIR, COPY, MOVE, DELETE, RMDIR, FSIZE, FILETYPE all ERR 0 on both. Known: FFS `RMDIR` of an empty directory returns ERR 10 though the directory is gone (virtual directory); `COPY` into a missing SDC directory gives ERR 12. One transient `SD card mount failed: ESP_ERR_INVALID_CRC` on the first boot after flashing; the next reset mounted fine. |
 | 11 | `GCOPY` / `WINDOW` | `GCOPY 0,0,40,40,100,100,0` copies exactly (corner pixels 2, 2, and 0 just outside); op 2 (XOR) of identical pixels gives 0; `WINDOW` set and restore OK. |
 | 12 | Multitask stress | 6 tasks (2x `st-loop`, 2x `st-churn`, 2x `st-print`) for 190 s: 0 resets, 0 failedalloc, min free 3,992,603; no board reset. After `KILL 2..7` free returns to 4,142,595 / 3,997,684. |
-| 13 | Audio load | `KNUCKLE.YM` alone then with 4 busy tasks: `late=0`, `maxGap` 11.6 to 12.3 ms over 860+ blocks. PT3 `TheDome.pt3` plays: `late=0`, `maxGap` 12.4 ms (PT3 now verified to run; audibility needs owner). |
-| 14 | INCLUDE (#98) and Grand Tour | verified on hardware with the #98 build earlier today: relative, `SDC:/...` prefixed includes pass, `..` and `/x` rejected, tour with all scenes from FFS, no errors. Not re-run on the final main image. |
-| 15 | Break (#100) | owner verified earlier on the #100 build (Ctrl+Pause stops music, prompt visible, picture kept). Not re-run on v0.1.2. |
+| 13 | Audio load | `KNUCKLE.YM` alone then with 4 busy tasks: `late=0`, `maxGap` 11.6 to 12.3 ms over 860+ blocks. PT3 `TheDome.pt3` plays: `late=0`, `maxGap` 12.4 ms Owner: `KNUCKLE.YM`, `TheDome.pt3` and three `BEEP`s (VOLUME 128/255) audible and clean. |
+| 14 | INCLUDE (#98) and Grand Tour | verified on hardware with the #98 build earlier today: relative, `SDC:/...` prefixed includes pass, `..` and `/x` rejected, tour with all scenes from FFS, no errors. Owner re-ran the interactive `showcase.bas` on the final v0.1.2 image: all scenes OK, finishes cleanly. |
+| 15 | Break (#100) | owner verified earlier on the #100 build (Ctrl+Pause stops music, prompt visible, picture kept). Owner re-verified on v0.1.2: dirplayer (MODE 1, foreground) Ctrl+Pause stops the music, prompt visible and typeable, last picture stays. |
 
 ## Speed (ms, retro, `examples/stress/bench.bas`)
 
@@ -63,13 +63,10 @@ With the startup splash frozen image loaded, `FREE(2)` = 17 blocks.
    so this may be an out-of-space or per-write-size limit; not investigated further. A failed save should remove the
    partial file.
 
-## Needs owner observation
+## Owner observation (2026-11-29)
 
-- `VER` on VGA shows `compact`.
-- PS/2 keys, INKEY and arrows (partly covered by the startup and break checks).
-- Audibility and glitches of `KNUCKLE.YM` and `TheDome.pt3`, and `BEEP`/`VOLUME`, under task load.
-- Grand Tour and Ctrl+Pause break on the final v0.1.2 image.
-- `FLIP` visual result.
+All passed: VER compact, KNUCKLE.YM / TheDome.pt3 / BEEP audible and clean, FLIP, Grand Tour, Ctrl+Pause break.
+Still unobserved: PS/2 arrow keys and INKEY in isolation.
 
 ## Not tested
 
