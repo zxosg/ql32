@@ -813,6 +813,13 @@ ExecutionStatus Interpreter::runExecution(std::ostream& output,
         } catch (const std::bad_alloc&) {
             caught = runtime::ErrorCode::OutOfMemory;
             if (!state.traps || !state.traps->count) throw;
+        } catch (const std::invalid_argument& error) {
+            // Graphics/image registries report bad handles this way.
+            caught = runtime::ErrorCode::InvalidArgument; capture(error.what());
+            if (!state.traps || !state.traps->count) throw;
+        } catch (const std::out_of_range& error) {
+            caught = runtime::ErrorCode::OutOfRange; capture(error.what());
+            if (!state.traps || !state.traps->count) throw;
         }
         const auto saved = state.traps->records[--state.traps->count];
         state.stack.resize(saved.stackDepth);

@@ -3184,6 +3184,9 @@ void testRamImagesGrabSaveAndMask() {
                 value("IMAGEPIXEL(n,2,1)") == 4, "SETPIXEL/NEWIMAGE fill wrong");
         require(fails("SETPIXEL n,0,0,16\n", "0..15"), "SETPIXEL accepted index 16");
         require(fails("x = NEWIMAGE(0,5)\n", "1..2048"), "zero-size NEWIMAGE accepted");
+        run("f = NEWIMAGE(2,2,5)\nUNLOADIMAGE f\nTRAP BLIT f,1,1\ne1 = ERR()\n"
+            "TRAP BLITRECT f,0,0,1,1,1,1\ne2 = ERR()\n");
+        require(value("e1") != 0 && value("e2") != 0, "TRAP did not catch a stale image handle in BLIT");
 
         run("SAVEIMAGE g,\"g.qimg\"\n");
         require(fails("SAVEIMAGE g,\"g.qimg\"\n", "FORCE"), "SAVEIMAGE overwrote silently");
