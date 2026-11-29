@@ -28,9 +28,9 @@ targets.
 | --- | --- | --- |
 | ESP32-2432S028 "CYD" (internal SPIFFS as `FFS:`) | `esp32_2432s028_spiffs` | **Supported**, hardware-tested; also program spill to flash |
 | ESP32-2432S028, SD only | `esp32_2432s028` | Builds; not routinely hardware-tested |
-| Olimex ESP32-SBC-FabGL | `olimex_esp32_sbc_fabgl` (+ `_psram`, `olimex_esp32_sbc_retro`) | **Experimental**: builds, needs hardware smoke test |
+| Olimex ESP32-SBC-FabGL | `olimex_esp32_sbc_fabgl` (+ `_psram`, `olimex_esp32_sbc_retro`) | **Experimental**: manually verified (demo, music) by the maintainer; no full automated report |
 | LILYGO FabGL VGA32 | `lilygo_vga32` | **Experimental**: builds, needs hardware smoke test |
-| TENSTAR TS-ESP32-S3 | `ql32_tenstar_esp32s3` | **Experimental**: builds, needs hardware smoke test |
+| TENSTAR TS-ESP32-S3 | `ql32_tenstar_esp32s3` | **Experimental**: core and graphics tested (golden 16/16); audio, SD, WiFi, dirplayer untested |
 
 The compact bytecode store (`QL32_COMPACT_CODE`) is enabled on every ESP
 environment; the host build keeps it optional (`-DQL32_COMPACT_CODE=ON`, plus
