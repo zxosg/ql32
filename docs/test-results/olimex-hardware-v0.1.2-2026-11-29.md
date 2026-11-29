@@ -66,9 +66,17 @@ With the startup splash frozen image loaded, `FREE(2)` = 17 blocks.
 ## Owner observation (2026-11-29)
 
 All passed: VER compact, KNUCKLE.YM / TheDome.pt3 / BEEP audible and clean, FLIP, Grand Tour, Ctrl+Pause break.
-Still unobserved: PS/2 arrow keys and INKEY in isolation.
+
+### PS/2 arrow keys (retro, owner at board)
+
+| Check | Result |
+|---|---|
+| REPL Left/Right cursor editing | PASS |
+| REPL Up recalls the last line; Down | Single-line recall only, by design (`src/ui/line_editor.cpp` keeps one `previousLine_`, Up on an empty line, no Down). Multi-line history is not implemented; not a bug. |
+| `INKEY$` in a program (Up/Down/Left/Right) | PASS: returns the names `"UP"`, `"DOWN"`, `"LEFT"`, `"RIGHT"` per LANG-002; `CODE()` of them printed 85 68 76 82 |
+| dirplayer Up/Down browse, Enter play, browse while playing, PgUp/PgDn/Home/End | PASS: one row per press, audible, no stuck or doubled keys |
 
 ## Not tested
 
-`olimex_esp32_sbc_fabgl` (non-PSRAM) and `*_psram_dma_*` envs; `PROGFILE` resume; `DEFAULTS`/`ql32.cfg`; Wi-Fi; the
+`olimex_esp32_sbc_fabgl` (non-PSRAM, unsupported per owner) and `*_psram_dma_*` envs; `PROGFILE` resume (not present anywhere on main); `DEFAULTS`/`ql32.cfg`; Wi-Fi; the
 large compact program memory test (see 11-28 for 1,200 statements); a repeat 3-minute soak at 6 tasks was 190 s.
