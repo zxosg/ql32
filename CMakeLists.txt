@@ -31,6 +31,7 @@ add_library(ql32_portable
   src/music/sqt.cpp
   src/language/interpreter.cpp
   src/language/compact_program.cpp
+  src/language/listing_format.cpp
   src/language/bump_region.cpp
   src/graphics/bitmap.cpp
   src/graphics/font.cpp

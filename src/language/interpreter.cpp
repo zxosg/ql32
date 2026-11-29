@@ -1,5 +1,6 @@
 #include "ql32/version.hpp"
 #include "ql32/interpreter.hpp"
+#include "ql32/listing_format.hpp"
 #include "ql32/runtime/file_ops.hpp"
 #include "ql32/runtime/path_glob.hpp"
 #include "bytecode.hpp"
@@ -269,6 +270,8 @@ std::string commandHelpListing() {
             << "inclusive range.\n"
             << "LIST [#ch,] PROC|FN [name] lists definition signatures or one "
             << "definition; LIST GLOBALS|LOCALS lists variables.\n"
+            << "LIST FORMAT [n] sets or shows screen listing style: 0 raw, 1 indent, "
+            << "2 colour, 3 both (QL/32-specific).\n"
             << "EDIT [lineNumber] opens a stored line; bare EDIT reopens the last "
             << "edited line or the first line. Up/Down selects adjacent lines; "
             << "Ctrl+Left/Right moves by word.\n"
@@ -348,6 +351,33 @@ std::string catListing(std::deque<runtime::FileEntry> entries,
     return listing;
 }
 
+// End offset after at most `columns` visible characters; LIST FORMAT colour
+// markup (two bytes) has no width and is never split.
+std::size_t visibleLimit(const std::string& text, std::size_t from, std::size_t to,
+                         std::size_t columns) {
+    std::size_t at = from;
+    for (std::size_t shown = 0; at < to && shown < columns; ++shown)
+        at += text[at] == language::kListMarkup ? std::min<std::size_t>(2, to - at) : 1;
+    return at;
+}
+
+std::size_t visibleLength(const std::string& text, std::size_t from, std::size_t to) {
+    return language::stripListMarkup(std::string_view(text).substr(from, to - from)).size();
+}
+
+bool isListKeyword(std::string_view upper) {
+    for (const auto& keyword : keywords) {
+        if (upper.size() >= keyword.mandatory.size() && upper.size() <= keyword.spelling.size() &&
+            keyword.spelling.substr(0, upper.size()) == upper &&
+            keyword.kind != Kind::To && keyword.kind != Kind::Step && keyword.kind != Kind::Then &&
+            keyword.kind != Kind::And && keyword.kind != Kind::Or && keyword.kind != Kind::Xor &&
+            keyword.kind != Kind::Not && keyword.kind != Kind::Mod && keyword.kind != Kind::Div)
+            return true;
+    }
+    return std::find(std::begin(builtinCommands), std::end(builtinCommands), upper) !=
+           std::end(builtinCommands);
+}
+
 std::string wrapListingText(const std::string& text, std::size_t columns) {
     columns = std::max<std::size_t>(1, columns);
     std::string wrapped;
@@ -361,14 +391,14 @@ std::string wrapListingText(const std::string& text, std::size_t columns) {
         } else {
             std::size_t segmentStart = lineStart;
             while (segmentStart < lineEnd) {
-                std::size_t segmentEnd = std::min(lineEnd, segmentStart + columns);
+                std::size_t segmentEnd = visibleLimit(text, segmentStart, lineEnd, columns);
                 if (segmentEnd < lineEnd) {
                     const std::size_t space = text.rfind(' ', segmentEnd - 1);
                     if (space != std::string::npos && space >= segmentStart)
                         segmentEnd = space;
                 }
                 if (segmentEnd == segmentStart)
-                    segmentEnd = std::min(lineEnd, segmentStart + columns);
+                    segmentEnd = visibleLimit(text, segmentStart, lineEnd, columns);
                 wrapped.append(text, segmentStart, segmentEnd - segmentStart);
                 wrapped.push_back('\n');
                 segmentStart = segmentEnd;
@@ -3705,6 +3735,7 @@ void Interpreter::clearPager() noexcept {
     pendingPagerOffset_ = 0;
     pendingPagerPageRows_ = 1;
     pendingPagerChannel_ = 0;
+    pendingPagerMarkup_ = false;
     std::string{}.swap(pendingPagerText_);
 }
 
@@ -3719,7 +3750,15 @@ void Interpreter::writePagerPage(std::ostream& output, std::size_t lineCount) {
     const std::string page = pendingPagerText_.substr(
         pendingPagerOffset_, end - pendingPagerOffset_);
     const runtime::ChannelId channel = resolveChannel(pendingPagerChannel_);
-    emitText(output, channel, page, false);
+    const bool previousMarkup = listMarkup_;
+    listMarkup_ = pendingPagerMarkup_;
+    try {
+        emitText(output, channel, page, false);
+    } catch (...) {
+        listMarkup_ = previousMarkup;
+        throw;
+    }
+    listMarkup_ = previousMarkup;
     if (channel == 0 && page.find('\n') != std::string::npos) output_column_ = 0;
     output.flush();
     pendingPagerOffset_ = end;
@@ -3914,6 +3953,10 @@ void Interpreter::writeTextToChannel(std::ostream& output, runtime::ChannelId ch
 
 void Interpreter::writeEndpoint(std::ostream& output, runtime::ChannelId endpoint,
                                 const std::string& text) {
+    if (listMarkup_ && text.find(language::kListMarkup) != std::string::npos) {
+        writeMarkedEndpoint(output, endpoint, text);
+        return;
+    }
     if (endpoint == 0) {
         output << text;
     } else if (endpoint == 1) {
@@ -3935,6 +3978,54 @@ void Interpreter::writeEndpoint(std::ostream& output, runtime::ChannelId endpoin
             channels_->write(session_id_, endpoint, text);
         }
     }
+}
+
+// True when text written to the endpoint is drawn in a graphics window.
+bool Interpreter::isScreenEndpoint(runtime::ChannelId endpoint) {
+    if (!graphics_ || endpoint == 0) return false;
+    if (endpoint == 1) return true;
+    if (!channels_) return false;
+    const auto opened = channels_->listOpen(session_id_);
+    const auto info = std::find_if(opened.begin(), opened.end(),
+        [&](const runtime::ChannelInfo& item) { return item.handle == endpoint; });
+    return info != opened.end() && info->type == runtime::ChannelType::Window;
+}
+
+// Plays LIST FORMAT colour markup as INK changes on a screen endpoint and
+// restores the original ink; other endpoints receive the plain text.
+void Interpreter::writeMarkedEndpoint(std::ostream& output, runtime::ChannelId endpoint,
+                                      const std::string& text) {
+    const bool screen = isScreenEndpoint(endpoint);
+    const bool previousMarkup = listMarkup_;
+    listMarkup_ = false;
+    if (!screen) {
+        try { writeEndpoint(output, endpoint, language::stripListMarkup(text)); }
+        catch (...) { listMarkup_ = previousMarkup; throw; }
+        listMarkup_ = previousMarkup;
+        return;
+    }
+    const auto base = graphics_->inkColor(session_id_, endpoint);
+    const auto restore = [&] { try { graphics_->setInk(session_id_, endpoint, base); } catch (...) {} };
+    try {
+        for (std::size_t at = 0; at < text.size();) {
+            const std::size_t mark = text.find(language::kListMarkup, at);
+            if (mark == std::string::npos || mark > at)
+                writeEndpoint(output, endpoint, text.substr(at, mark == std::string::npos ?
+                                                                 std::string::npos : mark - at));
+            if (mark == std::string::npos) break;
+            const char code = mark + 1 < text.size() ? text[mark + 1] : 'R';
+            if (code >= '0' && code <= '7')
+                graphics_->setInk(session_id_, endpoint, static_cast<graphics::ColorIndex>(code - '0'));
+            else graphics_->setInk(session_id_, endpoint, base);
+            at = mark + 2;
+        }
+    } catch (...) {
+        restore();
+        listMarkup_ = previousMarkup;
+        throw;
+    }
+    restore();
+    listMarkup_ = previousMarkup;
 }
 
 void Interpreter::emitText(std::ostream& output, runtime::ChannelId endpoint,
@@ -3962,7 +4053,8 @@ void Interpreter::mirrorText(std::ostream& output, runtime::ChannelId source,
                     });
                 if (info != opened.end() && info->type != runtime::ChannelType::Window)
                     mirror.dropped += channels_->writeNonBlocking(
-                        session_id_, mirror.destination, text);
+                        session_id_, mirror.destination,
+                        listMarkup_ ? language::stripListMarkup(text) : text);
                 else
                     writeEndpoint(output, mirror.destination, text);
             } else {
@@ -4734,7 +4826,12 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
         writeTextToChannel(output, channel, text);
     };
     auto writeGeneratedListing = [&](std::uint64_t channel,
-                                     const std::string& listing) {
+                                     const std::string& listing, bool markup = false) {
+        struct MarkupScope {
+            bool& flag; bool previous;
+            MarkupScope(bool& f, bool on) : flag(f), previous(f) { flag = on; }
+            ~MarkupScope() { flag = previous; }
+        } markupScope(listMarkup_, markup);
         const runtime::ChannelId endpoint = resolveChannel(channel);
         if (!pagerEnabled_ || !ui_ || endpoint > 1) {
             writeChannelText(channel, listing);
@@ -4753,7 +4850,7 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
         for (std::size_t start = 0; start < listing.size() && !needsWrap;) {
             auto end = listing.find('\n', start);
             if (end == std::string::npos) end = listing.size();
-            needsWrap = end - start > columns;
+            needsWrap = visibleLength(listing, start, end) > columns;
             start = end + 1;
         }
         std::string wrapped = needsWrap ? wrapListingText(listing, columns) : listing;
@@ -4768,6 +4865,7 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
 
         // Mirrors receive the whole listing once; only the display is paged.
         mirrorText(output, endpoint, listing);
+        pendingPagerMarkup_ = markup;
         pendingPagerText_ = std::move(wrapped);
         pendingPagerOffset_ = 0;
         pendingPagerPageRows_ = pageRows;
@@ -4806,6 +4904,10 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
     for (std::string line; std::getline(probe, line);) {
         const std::size_t numberEnd = lineNumberEnd(line);
         const std::string word = command(line);
+        // DEFAULTS restores the factory display, including LIST FORMAT.
+        if ((word == "DEFAULTS" || word.rfind("DEFAULTS ", 0) == 0) &&
+            word.find("SAVE") == std::string::npos && word.find("LOAD") == std::string::npos)
+            listFormat_ = 0;
         if (numberEnd != 0 || word == "HELP" || word == "EDIT" ||
             word.rfind("EDIT ", 0) == 0 || word == "RENUMBER" ||
             word.rfind("RENUMBER ", 0) == 0 || word == "PAGER" ||
@@ -5029,6 +5131,22 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
             } else {
                 throw std::runtime_error("PAGER syntax is PAGER ON or PAGER OFF");
             }
+        } else if (word == "LIST FORMAT" || word.rfind("LIST FORMAT ", 0) == 0) {
+            // QL/32-specific: per-session display transform for LIST on screen.
+            const std::string argument = trim(normalizedLine.substr(11));
+            if (argument.empty()) {
+                writeChannelText(default_output_channel_, "LIST FORMAT " +
+                    std::to_string(listFormat_) + "\n");
+            } else {
+                unsigned value = 0;
+                const auto parsed = std::from_chars(argument.data(),
+                    argument.data() + argument.size(), value);
+                if (parsed.ec != std::errc{} || parsed.ptr != argument.data() + argument.size() ||
+                    value > 3)
+                    throw std::runtime_error(
+                        "LIST FORMAT syntax is LIST FORMAT [0..3] (1 indent, 2 colour, 3 both)");
+                listFormat_ = value;
+            }
         } else if (word == "LIST" || word.rfind("LIST ", 0) == 0 ||
             word.rfind("LIST#", 0) == 0) {
             std::uint64_t channel = default_output_channel_;
@@ -5042,6 +5160,22 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
                     comma == std::string::npos ? text : trim(text.substr(0, comma)), "LIST");
                 return comma == std::string::npos ? std::string{} :
                     trim(text.substr(comma + 1));
+            };
+            // LIST FORMAT applies to screen and console output only.
+            const auto makeFormatter = [&](std::uint64_t target) {
+                const runtime::ChannelId endpoint = resolveChannel(target);
+                unsigned format = listFormat_;
+                const bool screen = isScreenEndpoint(endpoint);
+                if (endpoint > 1 && !screen) format = 0;
+                if (!screen) format &= language::ListFormatIndent;
+                unsigned paper = 0;
+                if (screen && (format & language::ListFormatColour))
+                    paper = graphics_->paperColor(session_id_, endpoint);
+                return language::ListingFormatter(format, paper, isListKeyword);
+            };
+            const auto markupWanted = [&](std::uint64_t target) {
+                return (listFormat_ & language::ListFormatColour) != 0 &&
+                       isScreenEndpoint(resolveChannel(target));
             };
             std::string definitionKind;
             std::string definitionName;
@@ -5099,13 +5233,13 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
                                 (other ? std::string(" is a ") + (function ? "procedure" : "function") :
                                          std::string(" not found")));
                         }
-                        for (const auto& [number, body] : program()) {
-                            if (number < match->firstLine || number > match->lastLine) continue;
-                            listing += std::to_string(number) + (body.empty() ? std::string() : " " + std::string(body)) + "\n";
-                        }
+                        auto formatter = makeFormatter(channel);
+                        for (const auto& [number, body] : program())
+                            listing += formatter.line(number, body,
+                                number >= match->firstLine && number <= match->lastLine);
                     }
                 }
-                if (writeGeneratedListing(channel, listing)) {
+                if (writeGeneratedListing(channel, listing, !variables && markupWanted(channel))) {
                     preserveInteractiveTail();
                     return ExecutionStatus::Suspended;
                 }
@@ -5178,16 +5312,16 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
             if (rangeKind == RangeKind::Between && rangeStart > rangeEnd)
                 throw std::runtime_error("LIST range start must not exceed end");
             std::string listing;
+            auto formatter = makeFormatter(channel);
             for (const auto& [number, body] : program()) {
-                if ((rangeKind == RangeKind::Exact && number != rangeStart) ||
+                const bool skip = (rangeKind == RangeKind::Exact && number != rangeStart) ||
                     (rangeKind == RangeKind::From && number < rangeStart) ||
                     (rangeKind == RangeKind::Through && number > rangeEnd) ||
                     (rangeKind == RangeKind::Between &&
-                     (number < rangeStart || number > rangeEnd)))
-                    continue;
-                listing += std::to_string(number) + (body.empty() ? std::string() : " " + std::string(body)) + "\n";
+                     (number < rangeStart || number > rangeEnd));
+                listing += formatter.line(number, body, !skip);
             }
-            if (writeGeneratedListing(channel, listing)) {
+            if (writeGeneratedListing(channel, listing, markupWanted(channel))) {
                 preserveInteractiveTail();
                 return ExecutionStatus::Suspended;
             }

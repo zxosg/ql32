@@ -161,6 +161,9 @@ private:
                   const std::string& text, bool mirror = true);
     void writeEndpoint(std::ostream& output, runtime::ChannelId endpoint,
                        const std::string& text);
+    bool isScreenEndpoint(runtime::ChannelId endpoint);
+    void writeMarkedEndpoint(std::ostream& output, runtime::ChannelId endpoint,
+                             const std::string& text);
     void mirrorText(std::ostream& output, runtime::ChannelId source,
                     const std::string& text);
     // Live graphics-capable mirror destinations of a source; closed ones are disabled.
@@ -191,6 +194,10 @@ private:
     std::string pendingInteractiveTail_;
     std::optional<InteractiveLineEdit> pendingLineEdit_;
     bool pagerEnabled_ = false;
+    // LIST FORMAT (QL/32-specific): 0 raw, 1 indent, 2 colour, 3 both.
+    unsigned listFormat_ = 0;
+    bool listMarkup_ = false;
+    bool pendingPagerMarkup_ = false;
     std::string pendingPagerText_;
     std::size_t pendingPagerOffset_ = 0;
     std::size_t pendingPagerPageRows_ = 1;

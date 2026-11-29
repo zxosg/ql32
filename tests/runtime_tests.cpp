@@ -1,4 +1,5 @@
 #include "ql32/interpreter.hpp"
+#include "ql32/listing_format.hpp"
 #include "language/bytecode.hpp"
 #include "ql32/platform/linux/console_ui.hpp"
 #include "ql32/platform/esp32/serial_key_decoder.hpp"
@@ -297,6 +298,105 @@ void testAtomicProgramLineAndBlocks() {
         "20 IF 1 THEN\n30 PRINT \"inside\"\n40 END IF\nRUN\n", output);
     require(output.str() == "kept\ninside\n",
             "multi-line block could not be stored and run");
+}
+
+void testListFormatIndentsAndRestoresRaw() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.executeInteractive(
+        "10 DEFine PROCedure Demo\n"
+        "20 FOR i = 1 TO 3\n"
+        "30 IF i = 2 THEN\n"
+        "40 PRINT \"a:b\" : REMark END FOR\n"
+        "50 ELSE\n"
+        "60 PRINT i\n"
+        "70 END IF\n"
+        "80 END FOR i\n"
+        "90 REPeat loop\n"
+        "100 EXIT loop\n"
+        "110 END REPeat loop\n"
+        "120 FOR j = 1 TO 2: PRINT j: NEXT j\n"
+        "130 SELect ON x\n"
+        "140 =1 : PRINT 1\n"
+        "150 END SELect\n"
+        "160 END DEFine Demo\n", output);
+    const auto list = [&](const std::string& command) {
+        std::ostringstream listing;
+        interpreter.executeInteractive(command, listing);
+        return listing.str();
+    };
+    const std::string raw = list("LIST\n");
+    require(list("LIST FORMAT\n") == "LIST FORMAT 0\n", "LIST FORMAT default is not 0");
+    list("LIST FORMAT 1\n");
+    require(list("LIST FORMAT\n") == "LIST FORMAT 1\n", "LIST FORMAT did not store the value");
+    const std::string indented = list("LIST\n");
+    const std::string golden =
+        "10 DEFine PROCedure Demo\n"
+        "20   FOR i = 1 TO 3\n"
+        "30     IF i = 2 THEN\n"
+        "40       PRINT \"a:b\" : REMark END FOR\n"
+        "50     ELSE\n"
+        "60       PRINT i\n"
+        "70     END IF\n"
+        "80   END FOR i\n"
+        "90   REPeat loop\n"
+        "100     EXIT loop\n"
+        "110   END REPeat loop\n"
+        "120   FOR j = 1 TO 2: PRINT j: NEXT j\n"
+        "130   SELect ON x\n"
+        "140     =1 : PRINT 1\n"
+        "150   END SELect\n"
+        "160 END DEFine Demo\n";
+    require(indented == golden, "LIST FORMAT 1 did not indent blocks");
+    require(list("LIST 40 TO 60\n") ==
+                "40       PRINT \"a:b\" : REMark END FOR\n50     ELSE\n60       PRINT i\n",
+            "LIST range lost the block depth of earlier lines");
+    require(list("LIST PROC Demo\n") == golden, "LIST PROC did not indent");
+    require(list("LIST #0\n") == golden, "LIST to the console channel did not indent");
+    list("LIST FORMAT 3\n");
+    require(list("LIST\n") == golden, "colour markup leaked into a non-screen listing");
+
+    std::string unindented;
+    for (std::size_t at = 0; at < golden.size();) {
+        const auto end = golden.find('\n', at);
+        const auto line = golden.substr(at, end - at);
+        const auto space = line.find(' ');
+        const auto body = line.find_first_not_of(' ', space);
+        unindented += line.substr(0, space + 1) + line.substr(body) + "\n";
+        at = end + 1;
+    }
+    require(unindented == raw, "stripping indentation did not reproduce the raw listing");
+
+    try { list("DEFAULTS\n"); } catch (const std::exception&) {} // no display service on the host
+    require(list("LIST FORMAT\n") == "LIST FORMAT 0\n", "DEFAULTS did not reset LIST FORMAT");
+    require(list("LIST\n") == raw, "raw LIST changed after LIST FORMAT 0");
+    bool rejected = false;
+    try { list("LIST FORMAT 4\n"); } catch (const std::runtime_error&) { rejected = true; }
+    require(rejected, "LIST FORMAT accepted an out-of-range value");
+}
+
+void testListFormatColourMarkup() {
+    using namespace ql32::language;
+    const auto keyword = [](std::string_view word) {
+        return word == "PRINT" || word == "FOR" || word == "TO" || word == "DEFINE" ||
+               word == "PROCEDURE";
+    };
+    ListingFormatter plain(ListFormatIndent, 0, keyword);
+    ListingFormatter coloured(ListFormatBoth, 0, keyword);
+    const std::string body = "PRINT \"x\", 12 : REMark hi";
+    const std::string indentOnly = plain.line(10, body);
+    const std::string painted = coloured.line(10, body);
+    require(painted != indentOnly && stripListMarkup(painted) == indentOnly,
+            "colour markup does not strip back to the indent-only listing");
+    require(painted == "10 \x01" "5PRINT\x01R \x01" "6\"x\"\x01R, \x01" "312\x01R : \x01" "4REMark hi\x01R\n",
+            "colour classes or inks are wrong on a dark paper");
+    ListingFormatter light(ListFormatColour, 7, keyword);
+    require(light.line(10, "PRINT 1") == "10 \x01" "1PRINT\x01R \x01" "01\x01R\n",
+            "inks do not adapt to a light paper");
+    ListingFormatter definition(ListFormatColour, 0, keyword);
+    require(definition.line(10, "DEFine PROCedure Demo") ==
+                "10 \x01" "5DEFine\x01R \x01" "5PROCedure\x01R \x01" "2Demo\x01R\n",
+            "procedure name is not highlighted");
 }
 
 void testDeleteProgramLinesAtomically() {
@@ -1848,6 +1948,8 @@ void testLanguageAdditionsBatch1() {
 int main() {
     try {
         testLanguageAdditionsBatch2();
+        testListFormatIndentsAndRestoresRaw();
+        testListFormatColourMarkup();
         testKeyConstantNamesReserved();
         testConstOptionAfterDefinitions();
         testReservedWordErrorNamesKeyword();

@@ -124,7 +124,9 @@ public:
 
 class CapturingGraphicsService final : public ql32::graphics::Service {
 public:
-    void setInk(ql32::graphics::SessionId, ql32::graphics::ColorIndex) override {}
+    void setInk(ql32::graphics::SessionId, ql32::graphics::ColorIndex color) override {
+        inkTrace += '[' + std::to_string(color) + ']';
+    }
     void setPaper(ql32::graphics::SessionId, ql32::graphics::ColorIndex) override {}
     void line(ql32::graphics::SessionId, ql32::graphics::Point,
               ql32::graphics::Point) override {}
@@ -140,6 +142,7 @@ public:
                    const std::string& value) override {
         lastTextSession = session;
         writtenText += value;
+        inkTrace += value;
     }
     void clear(ql32::graphics::SessionId) override {}
     void closeSession(ql32::graphics::SessionId) override { ++closeSessionCount; }
@@ -170,6 +173,7 @@ public:
     }
 
     std::string writtenText;
+    std::string inkTrace; // writeText output interleaved with [ink] changes
     ql32::graphics::SessionId lastTextSession = 0;
     ql32::graphics::WindowInfo info{120, 32, 4, 16, 0, 0, 0};
     ql32::graphics::UpdateMode updateMode = ql32::graphics::UpdateMode::Auto;
@@ -304,6 +308,20 @@ void testUiWaitDoesNotBlockOtherSessions() {
     require(scheduler.task(waiting)->status == ql32::vm::TaskStatus::Completed &&
                 waitingOutput.str() == "resumed\n",
             "suspended session did not resume after UI acknowledgement");
+}
+
+void testListFormatColourSwitchesInkAndRestoresIt() {
+    auto graphics = std::make_shared<CapturingGraphicsService>();
+    ql32::vm::Services services;
+    services.graphics = graphics;
+    ql32::vm::SessionScheduler scheduler(std::move(services), 64);
+    std::ostringstream output;
+    const auto repl = scheduler.launchInteractive(output);
+    require(scheduler.submit(repl, "10 PRINT \"a\"\nLIST FORMAT 2\nLIST\n"),
+            "REPL rejected LIST FORMAT input");
+    for (int tick = 0; tick < 16; ++tick) (void)scheduler.tick();
+    require(graphics->inkTrace.find("10 [5]PRINT[7] [6]\"a\"[7]\n") != std::string::npos,
+            (std::string("LIST FORMAT 2 did not colour tokens and restore the ink: ") + graphics->inkTrace).c_str());
 }
 
 void testOptionalPagerSuspendsOnlyReplAndContinuesTail() {
@@ -2260,6 +2278,7 @@ int main() {
     testCanvasAdmissionNeedsContiguousBlockPlusHeadroom();
     testRoundRobinSlicesKeepSessionsIndependent();
     testUiWaitDoesNotBlockOtherSessions();
+    testListFormatColourSwitchesInkAndRestoresIt();
     testOptionalPagerSuspendsOnlyReplAndContinuesTail();
     testInteractiveSessionUsesSlicesAndKeepsReplState();
     testStopContinueReturnsToPromptWithoutSuspendingSession();
