@@ -2,8 +2,6 @@
 
 ## v0.1.2 - 2026-11-29
 
-## v0.1.1 - 2026-11-29
-
 - `TRAP` now catches invalid-argument/out-of-range errors from the graphics and image registries (for example `BLIT`/`BLITRECT` with a freed or unknown image handle), which previously aborted the program even under `TRAP`.
 - Added image phase 2: `BLITRECT` (clipped source sub-rectangle), a trailing `FLIP n` option for `BLIT`/`BLITRECT` (1 horizontal, 2 vertical, 3 both, mask mirrored too), `CLONEIMAGE(h)` (editable RAM copy of a file image, RAM image or mask) and `SAVESCREEN path$ [FORCE]` (streams window #1 to a QIMG file with no image RAM).
 
