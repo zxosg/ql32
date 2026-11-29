@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -106,6 +107,10 @@ public:
     BitmapHandle loadMask(const std::string& path);
     // Writes a QIMG v2 file; refuses to replace an existing file unless `force`.
     void save(BitmapHandle handle, const std::string& path, bool force);
+    // Streams a QIMG v2 file from a row callback, with no image held in RAM.
+    using RowSource = std::function<void(std::uint32_t y, std::vector<std::uint8_t>& row)>;
+    void saveRows(const std::string& path, bool force, std::uint32_t width, std::uint32_t height,
+                  const BitmapPalette& palette, const RowSource& rows);
     std::size_t ramUsed() const noexcept { return ramUsed_; }
     void unload(BitmapHandle handle);
     const IndexedBitmap& get(BitmapHandle handle) const;

@@ -3042,6 +3042,102 @@ void testDisplayDefaultsParser() {
             "formatted defaults must parse back");
 }
 
+void testImageBlitRectFlipCloneAndSaveScreen() {
+    const auto root = std::filesystem::temp_directory_path() /
+        ("ql32-images2-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(root);
+    try {
+        auto storage = std::make_shared<ql32::platform::linux_host::DirectoryStorage>(root);
+        auto graphics = std::make_shared<WindowedService>(
+            32, 24, std::make_shared<CapturingPresenter>());
+        ql32::Interpreter interpreter(storage, {}, {}, graphics);
+        std::ostringstream out;
+        const auto run = [&](const char* source) { interpreter.execute(source, out); };
+        const auto fails = [&](const char* source, const char* text) {
+            try { interpreter.execute(source, out); } catch (const std::runtime_error& error) {
+                return std::string(error.what()).find(text) != std::string::npos;
+            }
+            return false;
+        };
+        const auto value = [&](const char* expression) {
+            std::ostringstream captured;
+            interpreter.execute(std::string("PRINT #0,") + expression + "\n", captured);
+            return std::stoi(captured.str());
+        };
+        const auto fresh = [&]() { run("INK 15\nRECT 0,0,32,24,1\n"); };
+        run("n = NEWIMAGE(4,3,0)\nFOR i = 0 TO 11\nSETPIXEL n, i MOD 4, i DIV 4, i + 1\nEND FOR i\n");
+        require(value("IMAGEPIXEL(n,3,2)") == 12, "test image not built");
+
+        fresh();
+        run("BLITRECT n,1,1,2,2,10,10\n");
+        require(value("GPIXEL(10,10)") == 6 && value("GPIXEL(11,10)") == 7 &&
+                value("GPIXEL(10,11)") == 10 && value("GPIXEL(11,11)") == 11 &&
+                value("GPIXEL(12,10)") == 15 && value("GPIXEL(9,10)") == 15 &&
+                value("GPIXEL(10,12)") == 15, "BLITRECT sub-rectangle wrong");
+        fresh();
+        run("BLITRECT n,-1,-1,3,3,20,20\n");
+        require(value("GPIXEL(20,20)") == 15 && value("GPIXEL(21,21)") == 1 &&
+                value("GPIXEL(22,22)") == 6 && value("GPIXEL(23,21)") == 15,
+                "BLITRECT did not clip the source rectangle");
+        fresh();
+        run("BLITRECT n,10,10,2,2,0,0\nBLITRECT n,0,0,0,5,0,0\nBLITRECT n,0,0,4,3,-2,-1\n");
+        require(value("GPIXEL(0,0)") == 7 && value("GPIXEL(1,1)") == 12 && value("GPIXEL(2,0)") == 15,
+                "BLITRECT empty or negative-destination clipping wrong");
+        require(fails("BLITRECT n,0,0,-1,2,0,0\n", "negative"), "negative source size accepted");
+        run("BLITRECT n,0,0,4,3,25,20,1\n");
+        require(value("GPIXEL(25,20)") == 15 && value("GPIXEL(26,20)") == 2,
+                "BLITRECT transparent key ignored");
+
+        fresh();
+        run("BLIT n,0,0 FLIP 1\nBLIT n,10,0 FLIP 2\nBLIT n,20,0 FLIP 3\nBLIT n,0,10,4 FLIP 0\n");
+        require(value("GPIXEL(0,0)") == 4 && value("GPIXEL(3,0)") == 1 &&
+                value("GPIXEL(10,0)") == 9 && value("GPIXEL(13,2)") == 4 &&
+                value("GPIXEL(20,0)") == 12 && value("GPIXEL(23,2)") == 1 &&
+                value("GPIXEL(3,10)") == 15 && value("GPIXEL(0,10)") == 1,
+                "BLIT FLIP wrong");
+        fresh();
+        run("BLITRECT n,1,0,3,2,10,0,0 FLIP 1\n");
+        require(value("GPIXEL(10,0)") == 4 && value("GPIXEL(12,0)") == 2 &&
+                value("GPIXEL(10,1)") == 8 && value("GPIXEL(13,0)") == 15,
+                "BLITRECT with odd-width FLIP wrong");
+        fresh();
+        run("m = NEWMASK(4,3)\nSETPIXEL m,0,0,1\nSETPIXEL m,3,2,1\n"
+            "BLIT MASK m,n,0,10 FLIP 1\nBLIT MASK m,n,10,10 FLIP 3\n");
+        require(value("GPIXEL(3,10)") == 1 && value("GPIXEL(0,12)") == 12 &&
+                value("GPIXEL(0,10)") == 15 && value("GPIXEL(13,10)") == 15 &&
+                value("GPIXEL(13,12)") == 1 && value("GPIXEL(10,10)") == 12,
+                "masked FLIP did not flip the mask");
+        run("BLIT n,0,0 FLIP 0\n");
+        require(fails("BLIT n,0,0 FLIP 4\n", "FLIP"), "FLIP 4 accepted");
+        require(fails("BLIT MAP n,0,0 FLIP 1\n", "MAP"), "MAP with FLIP accepted");
+
+        run("c = CLONEIMAGE(n)\nSETPIXEL c,0,0,15\n");
+        require(value("IMAGEPIXEL(n,0,0)") == 1 && value("IMAGEPIXEL(c,0,0)") == 15 &&
+                value("IMAGEPIXEL(c,3,2)") == 12 && value("IMAGEWIDTH(c)") == 4 &&
+                value("IMAGEPALETTE(c,3)") == value("IMAGEPALETTE(n,3)"), "CLONEIMAGE not independent");
+        run("SAVEIMAGE n,\"f.qimg\"\nf = LOADIMAGE(\"f.qimg\")\nfc = CLONEIMAGE(f)\nSETPIXEL fc,1,1,2\n");
+        require(value("IMAGEPIXEL(fc,1,1)") == 2 && value("IMAGEPIXEL(f,1,1)") == 6,
+                "clone of a file image cannot be edited independently");
+        run("mc = CLONEIMAGE(m)\nSETPIXEL mc,1,1,1\n");
+        require(value("IMAGEPIXEL(mc,0,0)") == 1 && value("IMAGEPIXEL(mc,1,1)") == 1 &&
+                value("IMAGEPIXEL(m,1,1)") == 0, "clone of a mask wrong");
+        run("UNLOADIMAGE c\nUNLOADIMAGE fc\nUNLOADIMAGE mc\n");
+        require(fails("x = CLONEIMAGE(c)\n", "unknown bitmap handle"), "clone handle not freed");
+
+        fresh();
+        run("INK 3\nPLOT 5,6\nINK 9\nRECT 20,10,5,5,1\nSAVESCREEN \"s.qimg\"\n");
+        require(fails("SAVESCREEN \"s.qimg\"\n", "FORCE"), "SAVESCREEN overwrote silently");
+        run("SAVESCREEN \"s.qimg\" FORCE\ns = LOADIMAGE(\"s.qimg\")\n");
+        require(value("IMAGEWIDTH(s)") == 32 && value("IMAGEHEIGHT(s)") == 24 &&
+                value("IMAGEPIXEL(s,5,6)") == 3 && value("IMAGEPIXEL(s,22,12)") == 9 &&
+                value("IMAGEPIXEL(s,0,0)") == 15, "SAVESCREEN round trip differs");
+    } catch (...) {
+        std::filesystem::remove_all(root);
+        throw;
+    }
+    std::filesystem::remove_all(root);
+}
+
 void testRamImagesGrabSaveAndMask() {
     const auto root = std::filesystem::temp_directory_path() /
         ("ql32-images-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -3338,6 +3434,7 @@ int main() {
     testDisplayDefaultsParser();
     testDefaultsCommand();
     testRamImagesGrabSaveAndMask();
+    testImageBlitRectFlipCloneAndSaveScreen();
     testTileCommandIsSupervisorOnly();
     testMenuEnableCommandChangesNextPresentation();
     testMenuEnableRejectsInvalidValuesAndUnknownItems();
