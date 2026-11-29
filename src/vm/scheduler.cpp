@@ -218,6 +218,7 @@ TaskId SessionScheduler::launch(std::string source, std::ostream& output,
     task->id = nextId_++;
     task->source = std::move(source);
     task->name = runtime::taskDisplayName(name);
+    const std::string sourcePath = std::move(name);
     task->programExecutionActive = true;
     task->output = &output;
     task->interpreter = std::make_unique<Interpreter>(
@@ -225,6 +226,7 @@ TaskId SessionScheduler::launch(std::string source, std::ostream& output,
         services_.network, services_.memory, taskControl_, task->id,
         services_.systemControl, services_.cpuFrequency, services_.displayModes,
         services_.systemInfo, services_.music, services_.clock);
+    task->interpreter->setSourcePath(sourcePath);
     const TaskId id = task->id;
     tasks_.push_back(std::move(task));
     if (windowMode_ == runtime::WindowMode::Isolated)
@@ -240,6 +242,7 @@ TaskId SessionScheduler::launchWorker(std::string source, std::ostream& output,
     task->id = nextId_++;
     task->source = std::move(source);
     task->name = runtime::taskDisplayName(name);
+    const std::string sourcePath = std::move(name);
     task->programExecutionActive = true;
     task->output = &output;
     task->interpreter = std::make_unique<Interpreter>(
@@ -247,6 +250,7 @@ TaskId SessionScheduler::launchWorker(std::string source, std::ostream& output,
         services_.network, services_.memory, taskControl_, task->id,
         services_.systemControl, services_.cpuFrequency, services_.displayModes,
         services_.systemInfo, services_.music, services_.clock);
+    task->interpreter->setSourcePath(sourcePath);
     task->interpreter->setPersistentSessionResources(true);
     task->interactive = true;
     task->hasPendingSource = true;

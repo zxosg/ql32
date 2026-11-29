@@ -273,7 +273,12 @@ The latest implementation includes:
   `ERRX$`.
 - M6 Wi-Fi station calls: `GETNET`, `DISNET`, `NETSTAT$()`,
   `NETADDR$()`, and `NETSIGNAL()`; recursive source `INCLUDE` with path,
-  cycle, depth, size and module-preamble checks.
+  cycle, depth, size and module-preamble checks. Relative includes resolve on
+  the including file's drive and directory (the `TASK` or `LOAD`ed file;
+  QL/32-specific), `DEV:/path` names a drive explicitly, and `..` cannot leave
+  the drive root; a source with no known file keeps default-drive resolution.
+  Host-tested only: on-device check pending (load `FFS:/showcase.bas` with the
+  tour files only on FFS).
 - Recent language helpers: UTF-8 `LEFT$`, `RIGHT$`, `MID$`; `SIN`,
   `COS`, `INT`; unsigned 32-bit `BAND`, `BOR`, `BXOR`, `BNOT`,
   `ROL`, `ROR`, `SRA`, `SRL`, `SLA`, `SLL`; `&H`/`&B` literals and

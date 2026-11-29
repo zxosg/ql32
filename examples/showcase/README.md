@@ -21,7 +21,8 @@ not `startup.bas`.
 
 ## Run
 
-Copy every `gt-*.bas`, `gt-lyra.vtx` and `showcase.bas` to `FFS:/`, then:
+Copy every `gt-*.bas`, `gt-lyra.vtx` and `showcase.bas` to `FFS:/`, then (the `INCLUDE`d files
+resolve on the same drive as the file that includes them, so nothing needs to be on `SDC:`):
 
 ```
 LOAD "FFS:/showcase.bas"
