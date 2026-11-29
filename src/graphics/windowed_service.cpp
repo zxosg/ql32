@@ -953,6 +953,10 @@ WindowInfo WindowedService::windowInfo(SessionId session, ChannelId channel) {
             window.paletteSize(), rotationDegrees_, state.bounds.x, state.bounds.y};
 }
 
+std::uint16_t WindowedService::windowPaletteSize(SessionId session, ChannelId channel) {
+    return canvas(session, channel).paletteSize();
+}
+
 RgbColor WindowedService::defaultPaletteColor(std::uint16_t index) {
     if (index < basePalette.size()) return basePalette[index];
     const auto red = static_cast<std::uint8_t>((index >> 5) & 0x07);
