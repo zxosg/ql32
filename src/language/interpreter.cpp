@@ -3080,11 +3080,11 @@ private:
                 return;
             }
             if (uppercaseAscii(name.text) == "DEFAULTS") {
-                // DEFAULTS [FACTORY] [ALL] | SAVE [path$] | LOAD [path$]
+                // DEFAULTS [FACTORY] [ALL | WINDOW] | SAVE [path$] | LOAD [path$]
                 std::string words;
-                while (check(Kind::Identifier)) {
+                while (check(Kind::Identifier) || check(Kind::BuiltinCommand)) {
                     const std::string word = uppercaseAscii(peek().text);
-                    if (word != "ALL" && word != "FACTORY" && word != "SAVE" && word != "LOAD") break;
+                    if (word != "ALL" && word != "WINDOW" && word != "FACTORY" && word != "SAVE" && word != "LOAD") break;
                     if (!words.empty()) words += ' ';
                     words += word;
                     advance();
@@ -4906,7 +4906,8 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
         const std::string word = command(line);
         // DEFAULTS restores the factory display, including LIST FORMAT.
         if ((word == "DEFAULTS" || word.rfind("DEFAULTS ", 0) == 0) &&
-            word.find("SAVE") == std::string::npos && word.find("LOAD") == std::string::npos)
+            word.find("SAVE") == std::string::npos && word.find("LOAD") == std::string::npos &&
+            word.find("WINDOW") == std::string::npos)
             listFormat_ = 0;
         if (numberEnd != 0 || word == "HELP" || word == "EDIT" ||
             word.rfind("EDIT ", 0) == 0 || word == "RENUMBER" ||

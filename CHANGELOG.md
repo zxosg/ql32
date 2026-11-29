@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added `DEFAULTS WINDOW` / `DEFAULTS FACTORY WINDOW` (QL/32-specific): restores the calling session's window positions and sizes (`#0` console strip, `#1`, ...) to the defaults for the current display mode; plain `DEFAULTS` still leaves geometry alone. Not combinable with `ALL`; out-of-memory is a trappable error.
 - Added `LIST FORMAT [n]` (QL/32-specific): per-session pretty printing of on-screen `LIST` output. 0 raw (default), 1 indent blocks, 2 colour tokens, 3 both. Stored source, files, `SAVE` and `EDIT` are unchanged; `DEFAULTS` resets it. `ql32.inc` names the values `KListRaw`, `KListIndent`, `KListColour`, `KListBoth`.
 
 ## v0.1.2 - 2026-11-29

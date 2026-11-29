@@ -1817,17 +1817,26 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                    !std::holds_alternative<std::string>(arguments[1])))
                         runtimeError(instruction, "DEFAULTS expects words and an optional path string");
                     const bool factory = words->rfind("FACTORY", 0) == 0;
+                    const bool windowGeometry = *words == "WINDOW" || *words == "FACTORY WINDOW";
                     const bool everything = *words == "ALL" || *words == "FACTORY ALL";
                     const bool save = *words == "SAVE";
                     const bool load = *words == "LOAD";
-                    if (!words->empty() && *words != "FACTORY" && !everything && !save && !load)
+                    if (!words->empty() && *words != "FACTORY" && !everything && !save && !load &&
+                        !windowGeometry)
                         runtimeError(instruction,
-                            "usage: DEFAULTS [FACTORY] [ALL] | SAVE [path] | LOAD [path]");
+                            "usage: DEFAULTS [FACTORY] [ALL | WINDOW] | SAVE [path] | LOAD [path]");
                     if (arguments.size() == 2 && !save && !load)
                         runtimeError(instruction, "a path is only valid with SAVE or LOAD");
                     if (!graphics_)
                         throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
                                                     "display service unavailable");
+                    if (windowGeometry) {
+                        if (!graphics_->restoreDefaultWindowGeometry(session_id_))
+                            throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                        "window geometry is not adjustable");
+                        setErrorContext(runtime::ErrorCode::None);
+                        break;
+                    }
                     if (everything || save || load) {
                         if (!taskControl_)
                             throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,

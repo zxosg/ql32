@@ -3287,6 +3287,34 @@ void testDefaultsCommand() {
             return false;
         };
 
+        graphics->setDefaultWindowBounds(0, {0, 18, 32, 6});
+        graphics->setDefaultWindowBounds(1, {0, 0, 32, 18});
+        run("WINDOW #1,2,3,10,9\nWINDOW #0,0,0,32,24\nINK 3\nDEFAULTS\n");
+        require(graphics->windowInfo(session, 1).width == 10 &&
+                graphics->windowInfo(session, 0).height == 24 &&
+                graphics->inkColor(session, 1) == 7,
+                "plain DEFAULTS must not change window geometry");
+        run("DEFAULTS WINDOW\n");
+        {
+            const auto one = graphics->windowInfo(session, 1);
+            const auto zero = graphics->windowInfo(session, 0);
+            require(one.originX == 0 && one.originY == 0 && one.width == 32 && one.height == 18 &&
+                    zero.originY == 18 && zero.width == 32 && zero.height == 6,
+                    "DEFAULTS WINDOW must restore the default window geometry");
+        }
+        run("WINDOW #1,2,3,10,9\nINK 3\nDEFAULTS FACTORY WINDOW\n");
+        require(graphics->windowInfo(session, 1).width == 32 &&
+                graphics->inkColor(session, 1) == 3,
+                "DEFAULTS FACTORY WINDOW must only restore geometry");
+        require(fails("DEFAULTS ALL WINDOW\n", "usage"), "ALL WINDOW must be rejected");
+        run("WINDOW #1,2,3,10,9\n");
+        graphics->setCanvasAdmission([](std::size_t) -> std::optional<std::string> {
+            return std::string("canvas memory exhausted");
+        });
+        require(fails("DEFAULTS WINDOW\n", "memory exhausted") &&
+                graphics->windowInfo(session, 1).width == 10,
+                "DEFAULTS WINDOW must fail trappably on OOM without changing windows");
+        graphics->setCanvasAdmission({});
         run("INK 3\nPAPER 5\nPALETTE 1,RGB(255,255,255)\nBRIGHTNESS 40\nDEFAULTS\n");
         require(graphics->inkColor(session, 1) == 7 && graphics->paperColor(session, 1) == 0,
                 "DEFAULTS must restore factory ink/paper without a file");
