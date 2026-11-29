@@ -241,6 +241,12 @@ The latest implementation includes:
   Optional `PAGER ON` pagination covers generated listings; graphics adapters
   show the input prompt on screen. Submit an empty line, `L`, or `Q` to advance,
   step, or stop the listing.
+- `LIST FORMAT [n]` (QL/32-specific, session-local, default 0): 1 indent, 2 colour
+  (INK switched per token, restored afterwards), 3 both. Screen output only;
+  files, `SAVE` and `EDIT` stay raw; `DEFAULTS` resets it and it is not saved in
+  `ql32.cfg`. Implementation: `src/language/listing_format.cpp` (display-only
+  transform with in-band colour markup played by `Interpreter::writeMarkedEndpoint`).
+  Host-tested only; not yet checked on any board.
 - Retained indexed graphics windows, `PLOT`, filled/outline primitives,
   window movement/resizing, CYD rotation
   and palette queries, Linux PPM output, and CYD/VGA32 graphics adapters.

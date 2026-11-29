@@ -772,6 +772,24 @@ session is suspended. Graphics UI adapters display the prompt as an on-screen
 input panel; keyboard and serial text can answer it. `PAGER OFF` disables
 pagination and `PAGER` reports the current mode.
 
+`LIST FORMAT [n]` is a QL/32-specific per-session shell setting (not SMSQ/E
+behaviour) that pretty-prints listings shown on screen. `0` is raw and the
+default; `1` indents blocks by two spaces per level; `2` colours tokens; `3`
+does both. Without a value it prints the current setting; values above 3 are
+rejected. Indented blocks are `FOR`/`END FOR`, `REPeat`/`END REPeat`,
+`SELect`/`END SELect`, multi-line `IF`/`END IF` (`ELSE` aligns with its `IF`) and
+`DEFine PROCedure|FuNction`/`END DEFine`; inline `FOR`/`REPeat` and single-line
+`IF` do not indent, and strings and `REMark` text are never inspected for
+keywords. Depth is computed from the first program line, so `LIST a TO b` and
+`LIST PROC|FN name` indent as in the whole listing. Colour classes are keywords,
+strings, comments, numbers and PROC/FN names, drawn by switching INK for each
+token and restoring the window's ink afterwards, with inks chosen to contrast
+with the current paper. The transform is display-only: stored source, `SAVE`,
+`EDIT`, `LIST` to files or non-window channels (`LIST #file`, `LIST #null`) and
+`LIST GLOBALS|LOCALS` stay raw, and colour is not applied on a console stream
+without a graphics window. `DEFAULTS` (without `SAVE`/`LOAD`) resets the setting
+to 0; it is not stored in `ql32.cfg`.
+
 Storage paths may select a named drive with a prefix before the colon:
 `FFS:` is the internal flash filesystem and `SDC:` is the removable SD card.
 For example, `DIR "FFS:/"`, `LOAD "SDC:/mandelbrot.bas"`, and

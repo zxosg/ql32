@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `LIST FORMAT [n]` (QL/32-specific): per-session pretty printing of on-screen `LIST` output. 0 raw (default), 1 indent blocks, 2 colour tokens, 3 both. Stored source, files, `SAVE` and `EDIT` are unchanged; `DEFAULTS` resets it.
+
 ## v0.1.2 - 2026-11-29
 
 - `TRAP` now catches invalid-argument/out-of-range errors from the graphics and image registries (for example `BLIT`/`BLITRECT` with a freed or unknown image handle), which previously aborted the program even under `TRAP`.
