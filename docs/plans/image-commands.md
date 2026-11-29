@@ -70,17 +70,64 @@ Notes: `GGRAB` reads the window's 4-bit buffer, so it is a memcpy per row (about
 | M | `SETPIXEL h, x, y, index` | Writes one pixel into a RAM image. | bad handle, read-only image |
 | S | `IMAGEFILL h, index` / `IMAGERECT h, x, y, w, h, index` | Block fill of a RAM image without redirecting drawing. | as above |
 
-### 3.4 Draw into an image (target redirect)
+### 3.4 Draw into an image: image-backed channels (no `DRAWTO`)
 
-| Pri | Syntax | Semantics | Errors |
-|---|---|---|---|
-| S | `DRAWTO h` / `DRAWTO #win` or `DRAWTO` | Redirects the existing drawing commands (`PLOT LINE RECT CIRCLE TEXT BLIT GCOPY CLS`, ink/paper/over/font state of a private virtual window) to a RAM image, so a circle is rendered offscreen once and then blitted or saved. `DRAWTO` with no argument (or `DRAWTO #win`) returns to the normal window. The target is session-state; an unpaired `DRAWTO` is reset at program end. | non-RAM image, bad handle, not allowed with `MIRROR`/`GUPDATE` batching differences noted below |
+A global redirect (`DRAWTO`) is dropped: it is hidden state, resembles `LINETO`, and every drawing command would have to
+know about it. QL/32 already has the right mechanism. Every graphics statement takes an optional `#channel`
+(`PLOT #n`, `LINE #n`, `RECT #n`, `CIRCLE #n`, `TEXT #n`, `INK #n`, `PAPER #n`, `FONT #n`, `CLS #n`, `GCOPY #n`, `BLIT #n`, ...).
+In the source, the VM resolves the channel and calls `graphics_->circle(session, channel, ...)` etc.; `WindowedService`
+keeps one window per `(session, channel)` (`SurfaceKey` -> `WindowId`, created on demand by `ensureWindow`) with its own
+ink, paper, OVER mode, text and graphics fonts, cursors and clip bounds. An image only needs to be a channel whose window
+has no screen position and is never presented.
 
-Implementation sketch: the windowed service already abstracts a window as a pixel buffer plus clip. A RAM image maps to a
-"detached window" with that same buffer type, no presentation and no mirror. Then `DRAWTO` is a per-session pointer
-swap, and all existing drawing code runs unchanged. This is the largest single item (about two days), but it removes the
-need for per-command image variants and is the cleanest way to make sprites and offscreen art. It is
-optional for phase 1-3 because `NEWIMAGE`+`SETPIXEL` and `GGRAB` already cover the sprite use cases.
+Syntax (proposal):
+
+```
+h% = NEWIMAGE(32, 32)          ' RAM image, handle as before
+OPEN #5, IMAGE h%              ' channel #5 now draws into h%   (OPEN keeps its device-kind form)
+INK #5, 3 : CIRCLE #5, 16, 16, 12, 1
+TEXT #5, 2, 2, "QL"
+CLOSE #5                       ' channel closed, image stays
+BLIT h%, 40, 40 : SAVEIMAGE h%, "ball.qimg"
+```
+
+The device kind is added to the existing `OPEN` (`ChannelDevice` in `openTypedDevice`), so there is no new statement.
+Channel numbers follow the existing rules.
+
+| Aspect | Design |
+|---|---|
+| Binding | `OPEN #n, IMAGE h%` binds a window slot `(session, n)` to the image pixel buffer (4 bpp, the same `IndexedCanvas` format as windows). No copy: drawing writes the image's own memory. One open channel per image at a time (second open is "image already open"), several images may be open on different channels. |
+| Window model | A *detached* window: bounds `0,0,w,h` in image coordinates, never composed to the screen, no `GUPDATE`/dirty-rect or presenter involvement, no mirrors, excluded from `MIRROR` sources and window-mode tiling. |
+| Clipping | Everything clips to the image rectangle exactly as to a window (the same code path). |
+| Palette | Drawing writes indices. The image's own 16-entry palette is the reference (`IMAGEPALETTE h%` reads it); `PALETTE` on an image channel edits the image palette, not the display. `INK #n, c` validates against 16. |
+| State | Ink, paper, OVER, fonts (`FONT`/`GFONT` handles from `LOADFONT`) and cursors are per channel, defaults at open: ink 7, paper 0, OVER normal, built-in font. `DEFAULTS` resets them like any window of the session (display-wide parts untouched). |
+| Text | `TEXT #n`, `PRINT #n` and `AT #n` work as for windows (the text path renders into the same canvas). |
+| Ownership | Image and channel belong to the session. `CLOSE #n` or session end unbinds the channel; session end frees the image (existing path). `UNLOADIMAGE h%` while a channel is open: error "image is open on #n". The VM's `executionChannels_` closes channels at program end already. |
+| Lifetime of draw state | None outside the channel; a stray open channel costs only its window slot (about 100 bytes of state), no global mode to get stuck in. |
+| Images that cannot be channels | File-backed (read-only, streamed) images and masks: error "image is read-only". Use `CLONEIMAGE` first. |
+
+Which commands work on it: all drawing and window-state statements (they already take `#n`): `PLOT LINE RECT CIRCLE TEXT PRINT AT CLS
+INK PAPER OVER FONT GFONT GCOPY BLIT`. Not meaningful and rejected on image channels: `WINDOW` (size is the image), `CLOSEWINDOW`
+(use `CLOSE`), `GUPDATE` (ignored, no presentation), `MIRROR` as destination. `BLIT #n, src, x, y [MASK m]` composes one image into another,
+which is how sprites with background are baked offscreen.
+
+Channel-aware capture and blit (this is the consistent rule):
+
+- `GGRAB([#n,] x, y, w, h[, into])` grabs from window or image channel #n.
+- `GPIXEL([#n,] x, y)` reads from #n (image reads without opening a channel stay `IMAGEPIXEL h%, x, y`).
+- `BLIT [#n,] h, x, y` draws to window or image channel #n. `GGRAB` then `BLIT` with different channels moves pixels between
+  screen and images with the same two commands, so no separate image-to-image copy command is needed.
+
+Cost and effort: the drawing code is unchanged because it already works on an `IndexedCanvas` resolved by channel; the work is (a) a
+`WindowManager` entry type that wraps an external pixel buffer instead of allocating from the canvas arena and is excluded from
+composition, (b) `ensureWindow` for such keys, (c) the `OPEN ... IMAGE` device kind and `CLOSE` unbinding, (d) guards on window-only
+statements. RAM: no pixel copy; per open channel one window record plus font/cursor state (about 100 to 150 bytes). Estimated
+effort 1.5 days (down from 2 for the redirect), medium-low risk because no drawing path changes; the risk is the arena/ownership
+change in `WindowManager` (an image buffer must never be freed by the arena, and the window must never outlive the image).
+Hardware: not needed for correctness; a short timing check on the CYD (offscreen `CIRCLE`, `BLIT`) and `HEAP STATS` for leaks.
+
+Priority: **tier 4** (phase 4), after the BASIC sprite library, as the user asked. Phases 1 to 3 do not depend on it
+(`NEWIMAGE` + `SETPIXEL` + `GGRAB` + `BLIT MASK` cover sprites).
 
 ### 3.5 BLIT variants
 
@@ -91,7 +138,7 @@ optional for phase 1-3 because `NEWIMAGE`+`SETPIXEL` and `GGRAB` already cover t
 | M | `BLIT [#win,] h, x, y [, key]` | Existing. |
 | S | `BLITRECT [#win,] h, sx, sy, sw, sh, dx, dy [, key]` | Draw part of an image (sprite sheets, tile maps, background restore of a sub-rectangle). Clipped on both sides. |
 | S | `BLIT ... , FLIP n` | `n` = 1 horizontal, 2 vertical, 3 both. Rows reversed or nibble-reversed in the copy loop. |
-| S | per-image key: `IMAGEKEY h, index` | Stores a default colour key in the image; a later `BLIT` without an explicit key uses it (-1 = none). Runtime-only (the QIMG v2 header has no spare bytes: 16-byte prefix + 48-byte palette = 64); persisting it would need a v3 header, not planned. |
+| S | `LOADIMAGE(path$[, key])`, `BLIT ... , key` | The transparent colour key stays an optional argument (of `LOADIMAGE`, kept with the handle, and of `BLIT`, which overrides it); there is no separate `IMAGEKEY` command. A key stored with the handle is runtime-only: the QIMG v2 header is full (16-byte prefix + 48-byte palette = 64), so saving it in the file needs a v3 header (open question 3). Alternative name if a statement is preferred: `TRANSPARENT h%, c`. |
 | L | `BLIT ... , SCALE n` | Integer 2x/3x zoom, nearest-neighbour only. |
 | M | `BLIT [#win,] h, x, y MASK m` | Masked blit, see 3.7 (needed for sprites). |
 | L | `BLIT ... , OP n` | Combine ops (OR, XOR, AND-NOT) as in `GCOPY`. |
@@ -146,7 +193,7 @@ Priority: **must** (phase 1), because key-only sprites cannot have a fully colou
 ### 3.8 Naming summary
 
 New functions: `NEWIMAGE, NEWMASK, GGRAB, GPIXEL, IMAGEPIXEL, IMAGEWIDTH, IMAGEHEIGHT, MASKFROM, LOADMASK, CLONEIMAGE`.
-New statements: `SAVEIMAGE, SETPIXEL, BLITRECT, DRAWTO, IMAGEFILL, IMAGERECT, SAVESCREEN`. New `BLIT` options: `MASK m`,
+New statements: `SAVEIMAGE, SETPIXEL, BLITRECT, IMAGEFILL, IMAGERECT, SAVESCREEN`. New `OPEN` device kind: `IMAGE h%` (see 3.4). New `BLIT` options: `MASK m`,
 `FLIP n`. All are reserved names, registered together with the usual clear error.
 
 
@@ -166,7 +213,7 @@ Cost per image: 4 bits per pixel, plus 48 bytes palette and about 24 bytes bookk
 payload. Limits come from one constant table per profile, checked in one function, reported in `SYSINFO$` and
 `CAPABILITY("image.ram")` (1 where RAM images exist, else 0).
 
-Allocation rules: one `malloc` per image, never reallocated; `GGRAB ... into` and `DRAWTO` exist so programs can reuse
+Allocation rules: one `malloc` per image, never reallocated; `GGRAB ... into` and image channels exist so programs can reuse
 buffers instead of allocating each frame (an allocation in a hot loop is both slow and a fragmentation risk on the CYD).
 All handles are session-owned and freed when the session ends (existing path). A task started with `TASK` has its own
 budget and handles; passing an image to a task is by `SAVEIMAGE`/`LOADIMAGE`, no sharing.
@@ -178,14 +225,14 @@ budget and handles; passing an image to a task is by `SAVEIMAGE`/`LOADIMAGE`, no
   raw like any other, so a grabbed image restores correctly only while the display palette is unchanged; to restore under
   a changed palette, save the palette first (`IMAGEPALETTE(h,i)` can read back each entry).
 - **`DEFAULTS` (#118).** `DEFAULTS` does not touch images or the image budget. `DEFAULTS ALL`/`LOAD` change the display
-  palette under images, same as any `PALETTE`; documented. `DEFAULTS` could later reset the `DRAWTO` target (it does reset
-  per-session window state), so a stray `DRAWTO` cannot strand a program with no visible output.
+  palette under images, same as any `PALETTE`; documented. `DEFAULTS` resets the per-channel state of image channels like any
+  window of the session (ink, paper, fonts).
 - **`GUPDATE 0` / dirty rects (#110).** `GGRAB` and `GPIXEL` read the window buffer, so they see unpresented drawing and
-  need no present. `BLIT`/`BLITRECT` mark only their destination rectangle dirty. Drawing into an image (`DRAWTO h`) marks
+  need no present. `BLIT`/`BLITRECT` mark only their destination rectangle dirty. Drawing into an image channel (`OPEN #n, IMAGE h%`) marks
   nothing dirty.
 - **Task windows and canvases.** Capture and blit work on any window the session owns, including a task window,
-  using the same resolution as `GCOPY`. Mirrors forward `BLIT` unchanged and ignore `DRAWTO` images.
-- **QIMG format.** `SAVEIMAGE` writes v2 unchanged. The header is full (prefix + palette = 64 bytes), so `IMAGEKEY` is not saved; the program re-sets it after `LOADIMAGE`.
+  using the same resolution as `GCOPY`. Mirrors forward `BLIT` unchanged and ignore image channels.
+- **QIMG format.** `SAVEIMAGE` writes v2 unchanged. The header is full (prefix + palette = 64 bytes), so a key held by the handle is not saved; the program re-sets it after `LOADIMAGE`.
 - **Sprites.** `docs/plans/sprites.md` option "native" or "library" is made much simpler: save-under = `GGRAB ... into`,
   restore = `BLIT`/`BLITRECT`, so a sprite library in BASIC `INCLUDE` becomes feasible with phase 1-2 only (about 60
   lines), and a native sprite manager can wait for measurement.
@@ -243,7 +290,7 @@ semantics must match `COPY`); mask bit-order bugs (odd-width tests).
 
 ### Phase 2: blit forms and image editing
 
-`BLITRECT`, `FLIP`, `IMAGEKEY`, image palette set form, `IMAGEFILL/IMAGERECT`, `CLONEIMAGE`, `SAVESCREEN`. Files: as phase 1
+`BLITRECT`, `FLIP`, optional key argument of `LOADIMAGE`, image palette set form, `IMAGEFILL/IMAGERECT`, `CLONEIMAGE`, `SAVESCREEN`. Files: as phase 1
 without the budget code. Tests: sub-rectangle clipping, flip on odd widths and with a mask, `CLONEIMAGE` independence,
 `SAVESCREEN` round trip. Hardware: quick visual check and `BLITRECT` timing. Effort 1.5 days, low risk.
 
@@ -255,11 +302,13 @@ version on the CYD; the result decides whether a native manager is needed. Files
 that moves two overlapping sprites and compares the window to the expected picture. Hardware: timing and heap on the CYD.
 Effort 1.5 days; risk is BASIC loop speed (measured; native manager is the fallback).
 
-### Phase 4: `DRAWTO` (draw into image)
+### Phase 4: image-backed channels (`OPEN #n, IMAGE h%`)
 
-Window-substitution design from 3.4. Files: `windowed_service.*`, `window_manager.*`, the VM handler, and the drawing tests
-re-run against an image target; `DEFAULTS` resets the target. Effort 2 days, medium risk (touches every drawing path); start
-only when phase 3 shows demand.
+Design in 3.4: a detached window wrapping the image buffer, bound by a new `OPEN` device kind; channel-aware `GGRAB`/`BLIT`/`GPIXEL`.
+Files: `window_manager.*` (external-buffer window, excluded from composition), `windowed_service.*` (`ensureWindow`), `src/vm/interpreter.cpp`
+(`OPEN ... IMAGE`, `CLOSE`, guards on `WINDOW`/`CLOSEWINDOW`/`GUPDATE`), `src/runtime` channel device kinds. Tests: the existing
+drawing tests re-run against an image channel, `GGRAB`/`BLIT` between window and image, unload-while-open error, session-end cleanup
+under ASan. Effort 1.5 days, medium-low risk; start only when phase 3 shows demand.
 
 ### Phase 5 (only if measured necessary)
 
@@ -271,11 +320,11 @@ Totals: the GGRAB update (phase 1) about 2.5 days; phases 1 to 3 about 5.5 days.
 
 - Fragmentation on the CYD (gap #17): large images may fail even when total heap is sufficient. Mitigation: budgets,
   reuse via `into`, trappable errors, and measured limits from phase 1-2 hardware checks.
-- `DRAWTO` touches every drawing command path. Mitigation: do it last, implemented as a window substitution, with the
-  existing drawing tests re-run against an image target.
+- Image channels: the buffer is owned by the image, not the window arena, so lifetime and free order must be enforced (image
+  cannot be unloaded while open; session cleanup closes channels before freeing images). Do it last.
 - `SAVEIMAGE` is a file write: it must follow the shell safety rules (no overwrite without `FORCE`, trappable errors)
   and write in chunks on the device.
-- Reserved-name collisions with common variables (`GRAB`, `IMAGEKEY`): all new names are listed as reserved in one
+- Reserved-name collisions with common variables (`GRAB`): all new names are listed as reserved in one
   place with the usual clear error.
 
 ## 9. Open questions for the user
@@ -283,8 +332,8 @@ Totals: the GGRAB update (phase 1) about 2.5 days; phases 1 to 3 about 5.5 days.
 1. Is a per-session RAM budget of 24 KB on the CYD acceptable, or should images be allowed to take more at the cost of
    other features (music, canvases)?
 2. `GGRAB` name: keep `GGRAB`, or a longer `GRABIMAGE` for consistency with `LOADIMAGE`/`SAVEIMAGE`? (Plan uses `GGRAB`.)
-3. Is a runtime-only per-image default key (`IMAGEKEY`) useful, or only the per-`BLIT` key? (Saving it in the file would need a QIMG v3 header.)
-4. Is `DRAWTO` worth two days now, or should the BASIC sprite library come first and decide from measurements?
+3. Transparent key: keep it only as an optional argument of `LOADIMAGE`/`BLIT` (proposed), or also save it with the file (needs a QIMG v3 header; alternative statement name `TRANSPARENT h%, c`)?
+4. Image-backed channels (`OPEN #n, IMAGE h%`, 1.5 days): keep as tier 4 after the BASIC sprite library, or earlier? Is `OPEN #n, IMAGE h%` the right spelling?
 5. Overwrite rule for `SAVEIMAGE`: the same refuse-unless-`FORCE` as `COPY`, or always overwrite for screenshots?
 6. Do you want `SAVESCREEN` to capture only the current window, or the composed physical display (all tasks' windows)?
 7. Mask format: is the separate 1-bit mask (`NEWMASK`, `MASKFROM`, `LOADMASK`) what you want?
