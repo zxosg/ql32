@@ -775,7 +775,8 @@ pagination and `PAGER` reports the current mode.
 `LIST FORMAT [n]` is a QL/32-specific per-session shell setting (not SMSQ/E
 behaviour) that pretty-prints listings shown on screen. `0` is raw and the
 default; `1` indents blocks by two spaces per level; `2` colours tokens; `3`
-does both. Without a value it prints the current setting; values above 3 are
+does both; `ql32.inc` names these values `KListRaw`, `KListIndent`, `KListColour` and
+`KListBoth`. Without a value it prints the current setting; values above 3 are
 rejected. Indented blocks are `FOR`/`END FOR`, `REPeat`/`END REPeat`,
 `SELect`/`END SELect`, multi-line `IF`/`END IF` (`ELSE` aligns with its `IF`) and
 `DEFine PROCedure|FuNction`/`END DEFine`; inline `FOR`/`REPeat` and single-line

@@ -484,7 +484,7 @@ target shell services. Examples use prompt syntax.
 | --- | --- | --- | --- |
 | `HELP` | `HELP` | Lists shell commands, BASIC words, functions, and optional-service notes. | `HELP` |
 | `RUN` | `RUN` | Compiles and executes the numbered program; clears variables for a new run. | `RUN` |
-| `LIST` | `LIST [#channel,] [line [TO [end]]] [#channel]`; `LIST [#channel,] PROC\|PROCEDURE\|FN\|FUNCTION [name]`; `LIST GLOBALS\|LOCALS [#channel]` | Lists all lines, one exact line, or an inclusive line range. `LIST TO end` starts at the first line; `LIST start TO` continues through the last. The legacy `start-end` form remains accepted. `LIST PROC`/`LIST FN` without a name print one signature line (name and parameters) per definition, nothing if none exist; with a name they print the lines from `DEFine` to `END DEFine` (unknown name is an error). `LIST GLOBALS`/`LIST LOCALS` print sorted variables (session variables, or the DEBUG task snapshot when attached). | `LIST 10 TO 50` |
+| `LIST` | `LIST [#channel,] [line [TO [end]]] [#channel]`; `LIST [#channel,] PROC\|PROCEDURE\|FN\|FUNCTION [name]`; `LIST GLOBALS\|LOCALS [#channel]` | Lists all lines, one exact line, or an inclusive line range. `LIST TO end` starts at the first line; `LIST start TO` continues through the last. The legacy `start-end` form remains accepted. `LIST PROC`/`LIST FN` without a name print one signature line (name and parameters) per definition, nothing if none exist; with a name they print the lines from `DEFine` to `END DEFine` (unknown name is an error). `LIST GLOBALS`/`LIST LOCALS` print sorted variables (session variables, or the DEBUG task snapshot when attached). `LIST FORMAT [n]` (QL/32-specific) sets screen pretty-printing: 0 raw, 1 indent, 2 colour, 3 both (`ql32.inc`: `KListRaw`, `KListIndent`, `KListColour`, `KListBoth`). | `LIST 10 TO 50` |
 | `EDIT` | `EDIT [lineNumber]` | Opens a numbered program line for replacement. While editing, Up/Down selects the previous/next stored line; Ctrl+Left/Right moves by word. | `EDIT 100` |
 | `RENUMBER` | `RENUMBER [start, step]` | Renumbers stored lines; defaults to start 10 and step 10. Updates numeric `GOTO`/`GO TO` and `RESTORE` references that target existing lines. | `RENUMBER 100, 10` |
 | `NEW` | `NEW` | Clears the stored numbered program. | `NEW` |
@@ -545,7 +545,7 @@ target shell services. Examples use prompt syntax.
 ## Constants and include files
 
 `ql32.inc` provides portable selectors and named values for options, channels,
-tasks, graphics, fonts, dialogs, touch, devices, pins, buses, and timers. Include
+tasks, `LIST FORMAT` values (`KListRaw`, `KListIndent`, `KListColour`, `KListBoth`), graphics, fonts, dialogs, touch, devices, pins, buses, and timers. Include
 the common file with `INCLUDE "ql32.inc"`. Board pin mappings are provided by
 `boards/<profile>/ql32-hardware.inc`; embedded copies are stored under
 `data/boards/`.
