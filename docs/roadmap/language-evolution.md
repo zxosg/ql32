@@ -1,0 +1,31 @@
+# Language evolution roadmap
+
+Policy: [ADR-003](../decisions/ADR-003-language-first-evolution.md). Language
+first; the VM follows. All proposals are recommendations until their ADR or
+QL32-LANG update is accepted. Status: `planned` unless noted.
+
+| # | Item | Label | Depends on | ADR / spec |
+|---|------|-------|------------|-----------|
+| 0 | Baseline: build/test status, heap, frame size, call benchmark | – | – | – |
+| 1 | Short-circuit `AND`/`OR` (default) | QL/32-specific | audit | [ADR-004](../decisions/ADR-004-short-circuit-logic.md) |
+| 2 | Default (optional) procedure parameters | QL/32-specific | – | ADR pending |
+| 3 | Explicit `REF` scalar parameters | QL/32-specific | 2 (call contract) | ADR pending |
+| 4 | Writable string slices (`a$(1 TO 5) = ...`) | SMSQ/E-compatible for equal length; length change QL/32-specific | – | ADR pending |
+| 5 | `&` string concatenation (alongside `+`) | SMSQ/E-compatible (needs reference + test) | – | LANG update |
+| 6 | Invocation-local arrays | QL/32-specific | 3 | ADR pending |
+| 7 | VM: slot-indexed locals and parameters | internal | 2, 3, 6 | design note |
+| 8 | VM: typed numeric arrays (Int32/Float64) | internal | – | design note |
+| 9 | Include-once, library-local data | QL/32-specific | – | ADR pending |
+| 10 | Bounded `EXEC` | QL/32-specific | text-pool growth measured | ADR pending |
+| 11 | Task messaging | QL/32-specific | – | ADR pending |
+| 12 | One-dimensional array views | QL/32-specific | 7, 8 | later |
+
+## Per-item definition of done
+
+- Spec updated (QL32-LANG-001/002 and language reference).
+- Compiler and VM tests added; Linux build and tests pass.
+- Compatibility label stated; SMSQ/E claims have a reference and conformance test.
+- Showcase/library impact audited.
+- Embedded (`esp32_2432s028_spiffs`) smoke test after each phase.
+
+Each item is tracked as a GitHub issue linked here.
