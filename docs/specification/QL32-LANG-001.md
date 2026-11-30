@@ -595,6 +595,8 @@ Procedure declarations retain parenthesized parameter lists, but procedure
 calls omit call parentheses: `ShowMessage "Hello"`. Function calls require
 parentheses in expressions: `value = Square(4)`.
 
+**QL/32-specific default parameters (ADR-005):** trailing scalar parameters may declare a literal default, `DEFine PROCedure box(x, y, col% = 7, label$ = "box")`; the caller may omit them. Defaults are a number (optional `-`) or, for `$` parameters, a string; non-default parameters may not follow a default. Wrong argument counts remain compile errors.
+
 **QL/32 difference:** scalar arguments are passed by value by default; array parameters use reference semantics when the actual argument names a dimensioned array. Historical SuperBASIC procedure parameters can be passed by reference. These calls are class Q unless a compatible form is added later.
 
 ## 7. Arrays

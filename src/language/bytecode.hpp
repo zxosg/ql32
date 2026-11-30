@@ -33,7 +33,9 @@ enum class Op : std::uint8_t {
     ChannelMirror, ChannelMirrorDelete, ChannelMirrorList, TrapBegin, TrapEnd, Raise,
     // Short-circuit AND/OR: pop the left operand; when it decides the result,
     // push 0/1 and jump. Truth normalizes the right operand to 0/1.
-    AndJump, OrJump, Truth
+    AndJump, OrJump, Truth,
+    // Procedure prologue: jump to target when argument `rank` was passed.
+    DefaultParam
 };
 
 struct ForItemSpec {
@@ -486,6 +488,7 @@ struct FunctionMetadata {
     bool function = false;
     std::vector<std::string> parameters;
     std::vector<std::string> locals;
+    std::size_t required = 0;
 };
 
 struct DataItem {

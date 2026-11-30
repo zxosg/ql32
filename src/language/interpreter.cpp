@@ -1091,6 +1091,7 @@ struct DefinitionInfo {
     std::vector<std::string> parameters;
     std::vector<std::string> locals;
     std::vector<std::size_t> parameterArrayRanks;
+    std::size_t required = 0;
 };
 
 struct SourceTarget {
@@ -1160,7 +1161,8 @@ public:
             for (const auto& [name, function] : enclosing->functions) {
                 definitions_.emplace(name, DefinitionInfo{function.address,
                     function.function, function.parameters, function.locals,
-                    std::vector<std::size_t>(function.parameters.size())});
+                    std::vector<std::size_t>(function.parameters.size()),
+                    function.required});
                 declaredFunctions_.insert(name);
             }
         }
@@ -1196,7 +1198,7 @@ public:
         for (const auto& [name, definition] : definitions_) {
             code_.functions.emplace(name, detail::FunctionMetadata{
                 definition.address, definition.function, definition.parameters,
-                definition.locals});
+                definition.locals, definition.required});
         }
         code_.arrays = arrays_;
         // Transfer the table: copying all include constants doubles preparation RAM.
@@ -1630,7 +1632,8 @@ private:
             const DefinitionInfo& definition = found->second;
             if (instruction.expectsValue != definition.function)
                 error(instruction, "procedure/function used in the wrong context");
-            if (instruction.argCount() != definition.parameters.size())
+            if (instruction.argCount() < definition.required ||
+                instruction.argCount() > definition.parameters.size())
                 error(instruction, "incorrect argument count");
             instruction.target = definition.address;
             auto& shared = sharedNames[instruction.name.str()];
@@ -2058,6 +2061,8 @@ private:
         if (!check(Kind::Identifier)) nameError("expected definition name");
         const Token name = advance();
         std::vector<std::string> parameters;
+        struct ParameterDefault { std::size_t index; Token token; Value value; };
+        std::vector<ParameterDefault> defaults;
         if (match(Kind::LeftParen)) {
             if (!check(Kind::RightParen)) {
                 do {
@@ -2069,6 +2074,23 @@ private:
                     if (std::find(parameters.begin(), parameters.end(), parameter.text) != parameters.end())
                         error(parameter, "duplicate parameter name");
                     parameters.push_back(parameter.text);
+                    if (match(Kind::Equal)) {
+                        const bool textParameter = !parameter.text.empty() &&
+                                                   parameter.text.back() == '$';
+                        const bool negative = !textParameter && match(Kind::Minus);
+                        if (check(Kind::String) && textParameter) {
+                            defaults.push_back({parameters.size() - 1, parameter,
+                                                Value{std::string(advance().text)}});
+                        } else if (check(Kind::Number) && !textParameter) {
+                            const double number = advance().number();
+                            defaults.push_back({parameters.size() - 1, parameter,
+                                                Value{negative ? -number : number}});
+                        } else {
+                            error(peek(), "parameter default must be a literal matching the parameter type");
+                        }
+                    } else if (!defaults.empty()) {
+                        error(parameter, "parameters after a default must also have defaults");
+                    }
                 } while (match(Kind::Comma));
             }
             if (!match(Kind::RightParen)) error(peek(), "expected ')' after parameters");
@@ -2085,7 +2107,16 @@ private:
         definition.function = isFunction;
         definition.parameters = parameters;
         definition.parameterArrayRanks.resize(parameters.size());
+        definition.required = defaults.empty() ? parameters.size() : defaults.front().index;
         definitions_.emplace(name.text, definition);
+        for (const ParameterDefault& item : defaults) {
+            const std::size_t guard = code_.size();
+            emit(Op::DefaultParam, item.token);
+            code_[guard].rank = item.index;
+            emit(Op::Push, item.token, item.value);
+            emit(Op::Store, item.token, 0.0, item.token.text);
+            code_[guard].target = code_.size();
+        }
 
         if (!match(Kind::Newline)) error(peek(), "expected end of line after definition header");
         while (match(Kind::Newline)) {}
