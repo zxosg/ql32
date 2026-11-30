@@ -5,6 +5,7 @@
 
 #include <array>
 #include <map>
+#include <memory>
 #include <cstddef>
 #include <cstdint>
 #include <chrono>
@@ -78,15 +79,17 @@ struct RuntimeFrame {
     std::vector<double> dataReadIndices;
     FrameLocals locals;
     std::unordered_map<std::string, std::string> arrayAliases;
-    std::unordered_map<std::string, ArrayView> arrayViews;
+    // Rare, so held behind a pointer to keep RuntimeFrame small.
+    std::unique_ptr<std::unordered_map<std::string, ArrayView>> arrayViews;
     std::vector<RefBinding> refBindings;
     std::vector<std::string> localArrays;
+    const ArrayView* viewOf(const std::string& name) const {
+        if (!arrayViews) return nullptr;
+        const auto found = arrayViews->find(name);
+        return found == arrayViews->end() ? nullptr : &found->second;
+    }
 };
-struct ArrayReference {
-    std::string name;
-    bool view = false;
-    ArrayView window;
-};
+struct ArrayReference { std::string name; };
 struct VariableReference { std::string name; };
 using StackEntry = std::variant<double, std::string, ArrayReference, VariableReference>;
 // Numeric arrays store 8 B doubles; only string arrays pay for std::string.
@@ -149,6 +152,8 @@ struct VMExecutionState {
     std::size_t sliceInstructions = 0;
     InstructionSequence code;
     std::vector<StackEntry> stack;
+    // Windows for PushArrayView entries, keyed by their operand-stack index.
+    std::vector<std::pair<std::size_t, ArrayView>> viewArguments;
     std::map<std::pair<std::size_t, std::size_t>, ForState> forStates;
     std::vector<RuntimeFrame> callFrames;
     std::unordered_map<std::string, RuntimeArray> arrays;

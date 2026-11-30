@@ -4,6 +4,7 @@
 
 - Added the built-in 4×8 Atari-small font as `KFontTiny` (handle 5). Handles returned by `LOADFONT` now start at 6.
 
+- Fixed: array views no longer enlarge every operand-stack entry and frame (this starved the Olimex heap and broke the Grand Tour music task); `StackEntry` is 40 B and `RuntimeFrame` 296 B again. Report: `docs/test-results/olimex-grand-tour-benchmarks-2026-11-30.md`.
 - Tests: added the `cli_array_views` golden (host and Olimex) and an Olimex smoke-test report for array views and the global lookup cache (`docs/test-results/olimex-views-cache-2026-11-30.md`).
 
 - Added one-dimensional array views (QL/32-specific, ADR-016): `proc a%(2 TO 5)` passes an aliased window of an array to a procedure or function; views can be forwarded and narrowed.
