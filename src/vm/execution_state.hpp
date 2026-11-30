@@ -20,6 +20,38 @@ namespace ql32::detail {
 struct ForRange { double start = 0; double end = 0; double step = 1; bool single = false; };
 struct ForState { std::size_t callDepth = 0; std::vector<ForRange> ranges; std::size_t item = 0; };
 struct RefBinding { std::string parameter; std::string variable; std::size_t frame = static_cast<std::size_t>(-1); };
+// Frames hold a handful of locals: a flat vector with linear search avoids
+// hashing and per-entry heap nodes on every call.
+class FrameLocals {
+public:
+    using Entry = std::pair<std::string, Value>;
+    using iterator = std::vector<Entry>::iterator;
+    using const_iterator = std::vector<Entry>::const_iterator;
+    iterator find(const std::string& name) {
+        for (auto it = items_.begin(); it != items_.end(); ++it)
+            if (it->first == name) return it;
+        return items_.end();
+    }
+    const_iterator find(const std::string& name) const {
+        for (auto it = items_.begin(); it != items_.end(); ++it)
+            if (it->first == name) return it;
+        return items_.end();
+    }
+    std::size_t count(const std::string& name) const { return find(name) != items_.end() ? 1 : 0; }
+    Value& operator[](const std::string& name) {
+        const auto it = find(name);
+        if (it != items_.end()) return it->second;
+        items_.emplace_back(name, Value{});
+        return items_.back().second;
+    }
+    void reserve(std::size_t count) { items_.reserve(count); }
+    iterator begin() { return items_.begin(); }
+    iterator end() { return items_.end(); }
+    const_iterator begin() const { return items_.begin(); }
+    const_iterator end() const { return items_.end(); }
+private:
+    std::vector<Entry> items_;
+};
 struct RuntimeFrame {
     std::size_t selectBase = 0;
     std::size_t passedArguments = 0;
@@ -37,7 +69,7 @@ struct RuntimeFrame {
     std::string dataReadTarget;
     std::size_t dataReadRank = 0;
     std::vector<double> dataReadIndices;
-    std::unordered_map<std::string, Value> locals;
+    FrameLocals locals;
     std::unordered_map<std::string, std::string> arrayAliases;
     std::vector<RefBinding> refBindings;
     std::vector<std::string> localArrays;

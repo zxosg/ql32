@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- VM: call frames store locals in a flat vector instead of a hash map (internal, ADR-010); about 16% faster procedure calls.
 - Added a `procedure calls` VM benchmark and a recorded VM baseline (`docs/notes/vm-baseline.md`) ahead of slot-indexed locals and typed arrays.
 - Added invocation-local arrays (QL/32-specific, ADR-009): `LOCal samples(31), m%(3, 3)`. Bounds are runtime expressions, storage is released on return and on trapped-error unwinding, and local arrays can be passed to other procedures.
 - Added `&` string concatenation (QL/32-specific, ADR-008): `a$ & b$`, additive precedence, strings only; `+` still concatenates. `&H`/`&B` are literals only when all following characters are valid digits, so `a$&b$` works.
