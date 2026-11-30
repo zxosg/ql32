@@ -3,6 +3,7 @@
 
 #include "ql32/music/dac_format.hpp"
 #include "ql32/music/mixer.hpp"
+#include "ql32/music/mod.hpp"
 #include "ql32/music/tone.hpp"
 #include "ql32/music/wav.hpp"
 #include "ql32/music/vtx_source.hpp"
@@ -15,6 +16,7 @@
 #include <Arduino.h>
 #include <driver/i2s.h>
 #include <esp_timer.h>
+#include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
@@ -24,6 +26,7 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <mutex>
 #include <vector>
 
 namespace ql32::platform::olimex_vga {
@@ -333,13 +336,83 @@ void MusicService::prepareOutput(const char* what, bool loadsSong) {
     impl_->ensureOutput();
 }
 
+class MusicService::ModLoad final : public runtime::MusicLoad {
+public:
+    ModLoad(MusicService& service, runtime::MusicSessionId session,
+            std::unique_ptr<runtime::StorageReadHandle> source, std::size_t size)
+        : service_(service), session_(session), source_(std::move(source)), size_(size),
+          bytes_(static_cast<std::uint8_t*>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)),
+                 [](std::uint8_t* bytes) { heap_caps_free(bytes); }) {
+        if (!bytes_)
+            throw runtime::ServiceError(runtime::ServiceErrorCode::OutOfMemory,
+                                        "music: unable to allocate MOD in PSRAM");
+    }
+
+    bool step() override {
+        const auto capacity = std::min<std::size_t>(4096, size_ - offset_);
+        const auto read = source_->readAt(offset_, bytes_.get() + offset_, capacity);
+        if (!read)
+            throw runtime::ServiceError(runtime::ServiceErrorCode::IoError,
+                                        "music: short read while loading MOD");
+        offset_ += read;
+        if (offset_ < size_) return false;
+        source_.reset();
+        std::unique_ptr<music::ModSource> song;
+        try {
+            song = std::make_unique<music::ModSource>(std::move(bytes_), size_,
+                                                     music::VtxPlayer::DefaultSampleRate);
+        } catch (const std::bad_alloc&) {
+            throw;
+        } catch (const std::runtime_error& error) {
+            throw runtime::ServiceError(runtime::ServiceErrorCode::InvalidPath,
+                                        std::string("music: ") + error.what());
+        }
+        service_.startMusic(session_, std::move(song));
+        return true;
+    }
+
+private:
+    MusicService& service_;
+    runtime::MusicSessionId session_;
+    std::unique_ptr<runtime::StorageReadHandle> source_;
+    std::size_t size_;
+    music::ModSource::File bytes_;
+    std::size_t offset_ = 0;
+};
+
 void MusicService::play(runtime::MusicSessionId session, const std::string& path) {
+    auto load = beginPlay(session, path);
+    while (load && !load->step()) taskYIELD();
+}
+
+std::unique_ptr<runtime::MusicLoad> MusicService::beginPlay(
+    runtime::MusicSessionId session, const std::string& path) {
     if (!impl_->storage)
         throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
                                     "music: storage service unavailable");
-    prepareOutput("MUSIC PLAY", true);
     auto source = impl_->storage->openRead(path);
     const std::uint64_t byteCount = source->size();
+    std::uint8_t modSignature[4] = {};
+    if (byteCount >= music::ModSource::HeaderBytes &&
+        source->readAt(1080, modSignature, sizeof modSignature) == sizeof modSignature &&
+        music::ModSource::hasSignature(modSignature)) {
+        if (!psramFound())
+            throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                        "music: MOD playback requires PSRAM");
+        if (byteCount > music::ModSource::MaximumFileBytes)
+            throw runtime::ServiceError(runtime::ServiceErrorCode::InvalidPath,
+                                        "music: MOD file exceeds 512 KiB");
+        {
+            const std::lock_guard<Impl> lock(*impl_);
+            if (impl_->owner != 0 && impl_->owner != session)
+                throw runtime::ServiceError(runtime::ServiceErrorCode::ResourceBusy,
+                                            "music: audio output is owned by another session");
+        }
+        prepareOutput("MUSIC PLAY", true);
+        return std::make_unique<ModLoad>(*this, session, std::move(source),
+                                         static_cast<std::size_t>(byteCount));
+    }
+    prepareOutput("MUSIC PLAY", true);
     std::uint8_t signature[2] = {};
     if (!impl_->vtxCacheRoots.empty() && byteCount >= 2 &&
         source->readAt(0, signature, 2) == 2 &&
@@ -358,7 +431,7 @@ void MusicService::play(runtime::MusicSessionId session, const std::string& path
             throw runtime::ServiceError(runtime::ServiceErrorCode::InvalidPath,
                                         std::string("music: ") + error.what());
         }
-        return;
+        return {};
     }
     std::uint8_t lead[7] = {};
     const bool leadRead = byteCount >= sizeof lead && source->readAt(0, lead, sizeof lead) == sizeof lead;
@@ -403,7 +476,7 @@ void MusicService::play(runtime::MusicSessionId session, const std::string& path
             throw runtime::ServiceError(runtime::ServiceErrorCode::InvalidPath,
                                         std::string("music: ") + error.what());
         }
-        return;
+        return {};
     }
     if (byteCount == 0 || byteCount > MaximumFileBytes)
         throw runtime::ServiceError(runtime::ServiceErrorCode::InvalidPath,
@@ -419,6 +492,7 @@ void MusicService::play(runtime::MusicSessionId session, const std::string& path
         offset += received;
     }
     startMusic(session, music::openSong(std::move(bytes)));
+    return {};
 }
 
 void MusicService::playWav(runtime::MusicSessionId session, const std::string& path) {

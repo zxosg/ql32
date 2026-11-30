@@ -22,6 +22,10 @@
 #include "capabilities.hpp"
 #include "pins.hpp"
 #include "ql32/graphics/windowed_service.hpp"
+#ifdef QL32_HEAP_DIAGNOSTICS
+#include "ql32/music/mod.hpp"
+#include <esp_timer.h>
+#endif
 #include "ql32/vm/scheduler.hpp"
 #include "ql32/vm/tick_batch.hpp"
 #include "ql32/platform/esp32/clock.hpp"
@@ -263,6 +267,68 @@ void redrawInputCursor() {
     for (std::size_t i = 0; i < suffix; ++i) Serial.write('\b');
 }
 
+#ifdef QL32_HEAP_DIAGNOSTICS
+void printModHeap(const char* phase) {
+    constexpr auto internal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    constexpr auto external = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    Serial.printf("MODPROFILE heap %s internal_free=%u internal_largest=%u psram_free=%u psram_largest=%u\n",
+        phase, static_cast<unsigned>(heap_caps_get_free_size(internal)),
+        static_cast<unsigned>(heap_caps_get_largest_free_block(internal)),
+        static_cast<unsigned>(heap_caps_get_free_size(external)),
+        static_cast<unsigned>(heap_caps_get_largest_free_block(external)));
+}
+
+void profileMod(const std::string& path) {
+    using ql32::music::ModSource;
+    printModHeap("before");
+    try {
+        if (!psramFound()) throw std::runtime_error("PSRAM unavailable");
+        if (path.compare(0, 5, "FFS:/") != 0)
+            throw std::runtime_error("expected FFS:/path.mod");
+        auto storage = sdStorage.openRead(path);
+        const auto size = storage->size();
+        if (size < ModSource::HeaderBytes || size > ModSource::MaximumFileBytes)
+            throw std::runtime_error("MOD file is empty, too small, or exceeds the 512 KiB limit");
+
+        ModSource::File file(static_cast<std::uint8_t*>(
+            heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)),
+            [](std::uint8_t* bytes) { heap_caps_free(bytes); });
+        if (!file) throw std::runtime_error("unable to allocate MOD in PSRAM");
+        for (std::size_t offset = 0; offset < size;) {
+            const auto chunk = std::min<std::size_t>(4096, size - offset);
+            const auto received = storage->readAt(offset, file.get() + offset, chunk);
+            if (!received) throw std::runtime_error("short MOD read");
+            offset += received;
+        }
+        storage.reset();
+
+        ModSource source(std::move(file), size);
+        printModHeap("loaded");
+        std::array<std::int16_t, 256> pcm{};
+        unsigned blocks = 0;
+        std::uint32_t checksum = 0;
+        std::int64_t totalUs = 0;
+        std::int64_t worstUs = 0;
+        while (blocks < 256 && source.playing()) {
+            const auto start = esp_timer_get_time();
+            source.render(pcm.data(), pcm.size());
+            const auto elapsed = esp_timer_get_time() - start;
+            totalUs += elapsed;
+            worstUs = std::max(worstUs, elapsed);
+            for (const auto sample : pcm) checksum += static_cast<std::uint16_t>(sample);
+            ++blocks;
+        }
+        Serial.printf("MODPROFILE bytes=%u blocks=%u total_us=%lld worst_block_us=%lld pcm_sum=%lu finished=%u\n",
+            static_cast<unsigned>(size), blocks, static_cast<long long>(totalUs),
+            static_cast<long long>(worstUs), static_cast<unsigned long>(checksum),
+            static_cast<unsigned>(!source.playing()));
+    } catch (const std::exception& error) {
+        Serial.printf("MODPROFILE error %s\n", error.what());
+    }
+    printModHeap("released");
+}
+#endif
+
 void submitInputLine() {
     const bool isProtocolRequest = protocolInputLine;
     if (inputLine.empty() && editingLineNumber > 0)
@@ -286,6 +352,10 @@ void submitInputLine() {
     } else if (ql32::platform::esp32::handleMonitorTransferCommand(
                    inputLine, sdStorage, sdChannels, Serial,
                    [] { return screenCaptureSource(); })) {
+#ifdef QL32_HEAP_DIAGNOSTICS
+    } else if (inputLine.compare(0, 11, "MODPROFILE ") == 0) {
+        profileMod(inputLine.substr(11));
+#endif
     } else if (scheduler && !inputLine.empty() &&
                !scheduler->submit(scheduler->focusedTask(), inputLine + "\n")) {
         Serial.println("BASIC session is busy");
