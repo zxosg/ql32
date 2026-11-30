@@ -5415,10 +5415,18 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             if (!music_)
                 throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
                                             "music service unavailable");
-            const Value pathValue = pop();
-            const auto* path = std::get_if<std::string>(&pathValue);
-            if (!path) runtimeError(instruction, "MUSIC PLAY requires a string path");
-            music_->play(task_id_ != 0 ? task_id_ : session_id_, *path);
+            auto load = std::move(state.pendingMusicLoad);
+            if (!load) {
+                const Value pathValue = pop();
+                const auto* path = std::get_if<std::string>(&pathValue);
+                if (!path) runtimeError(instruction, "MUSIC PLAY requires a string path");
+                load = music_->beginPlay(task_id_ != 0 ? task_id_ : session_id_, *path);
+            }
+            if (load && !load->step()) {
+                state.pendingMusicLoad = std::move(load);
+                --pc;
+                return ExecutionStatus::Yielded;
+            }
             break;
         }
         case Op::MusicWav: {

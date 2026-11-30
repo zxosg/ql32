@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace ql32::runtime {
@@ -11,10 +12,22 @@ enum class MusicPlaybackState : std::uint8_t { Stopped, Playing, Paused };
 
 enum class ToneWaveform : std::uint8_t { Square, Sine, Triangle, SawtoothRising, SawtoothFalling };
 
+class MusicLoad {
+public:
+    virtual ~MusicLoad() = default;
+    // Advance a bounded part of the load. True means playback has started.
+    virtual bool step() = 0;
+};
+
 class MusicService {
 public:
     virtual ~MusicService() = default;
     virtual void play(MusicSessionId session, const std::string& path) = 0;
+    // A null job means the service started playback synchronously.
+    virtual std::unique_ptr<MusicLoad> beginPlay(MusicSessionId session, const std::string& path) {
+        play(session, path);
+        return {};
+    }
     // Streams an uncompressed PCM WAV from storage without loading it fully.
     virtual void playWav(MusicSessionId session, const std::string& path) = 0;
     virtual void testTone(MusicSessionId session) = 0;
