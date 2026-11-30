@@ -109,6 +109,8 @@ void verifyBytecode(const detail::InstructionSequence& code) {
         case Op::TrapBegin:
         case Op::Jump:
         case Op::JumpIfFalse:
+        case Op::AndJump:
+        case Op::OrJump:
         case Op::LoopNext:
         case Op::ExitLoop:
             validTarget(instruction, instruction.target);
@@ -238,6 +240,8 @@ void verifyBytecode(const detail::InstructionSequence& code) {
         case Op::Store:
         case Op::Print:
         case Op::JumpIfFalse:
+        case Op::AndJump:
+        case Op::OrJump:
         case Op::SelectBegin:
             consumed = 1;
             break;
@@ -262,6 +266,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
             break;
         case Op::Negate:
         case Op::Not:
+        case Op::Truth:
             consumed = 1;
             produced = 1;
             break;
@@ -378,6 +383,9 @@ void verifyBytecode(const detail::InstructionSequence& code) {
             merge(instruction.target, after, instruction);
         } else if (instruction.op == Op::JumpIfFalse || instruction.op == Op::ForInit) {
             merge(instruction.target, after, instruction);
+            merge(pc + 1, after, instruction);
+        } else if (instruction.op == Op::AndJump || instruction.op == Op::OrJump) {
+            merge(instruction.target, after + 1, instruction);
             merge(pc + 1, after, instruction);
         } else if (instruction.op == Op::ForNext) {
             merge(instruction.target, after, instruction);
@@ -574,7 +582,8 @@ const char* opcodeName(Op op) {
     case Op::LessEqual: return "LESS_EQUAL"; case Op::Greater: return "GREATER";
     case Op::GreaterEqual: return "GREATER_EQUAL"; case Op::And: return "AND";
     case Op::Or: return "OR"; case Op::Xor: return "XOR"; case Op::Negate: return "NEGATE";
-    case Op::Not: return "NOT"; case Op::PrintBegin: return "PRINT_BEGIN";
+    case Op::Not: return "NOT"; case Op::Truth: return "TRUTH";
+    case Op::AndJump: return "AND_JUMP"; case Op::OrJump: return "OR_JUMP"; case Op::PrintBegin: return "PRINT_BEGIN";
     case Op::PrintChannel: return "PRINT_CHANNEL"; case Op::PrintStyle: return "PRINT_STYLE";
     case Op::Print: return "PRINT";
     case Op::PrintSeparator: return "PRINT_SEPARATOR"; case Op::PrintEnd: return "PRINT_END";
@@ -1647,7 +1656,12 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                         runtimeError(instruction, error.what());
                     }
                     const std::size_t start = code.instructionCount();
-                    code.appendInstructions(expression);
+                    for (const Instruction& compiled : expression) {
+                        Instruction relocated = compiled;
+                        if (relocated.op == Op::AndJump || relocated.op == Op::OrJump)
+                            relocated.target += start;
+                        code.appendInstruction(std::move(relocated));
+                    }
                     Instruction finish{Op::Return, 0.0, {}, instruction.line, instruction.column};
                     finish.expectsValue = true;
                     code.appendInstruction(std::move(finish));
@@ -4526,6 +4540,19 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             stack.emplace_back(value == 0 ? 1.0 : 0.0);
             break;
         }
+        case Op::Truth: {
+            const double value = numeric(pop(), instruction);
+            stack.emplace_back(value != 0 ? 1.0 : 0.0);
+            break;
+        }
+        case Op::AndJump: case Op::OrJump: {
+            const bool decided = (numeric(pop(), instruction) != 0) == (instruction.op == Op::OrJump);
+            if (decided) {
+                stack.emplace_back(instruction.op == Op::OrJump ? 1.0 : 0.0);
+                pc = instruction.target;
+            }
+            break;
+        }
         case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide:
         case Op::IntegerDivide: case Op::Modulo: case Op::Power: {
             Value right = pop();
@@ -5265,9 +5292,20 @@ std::optional<runtime::DebugValue> Interpreter::debugEvaluate(
         if (!result) throw std::runtime_error("debug EVAL requires a numeric value");
         return *result;
     };
-    for (const detail::Instruction& instruction : code) {
+    const std::vector<detail::Instruction> program(code.begin(), code.end());
+    for (std::size_t pc = 0; pc < program.size();) {
+        const detail::Instruction& instruction = program[pc++];
         using detail::Op;
         switch (instruction.op) {
+        case Op::AndJump: case Op::OrJump: {
+            const bool decided = (number(popValue()) != 0) == (instruction.op == Op::OrJump);
+            if (decided) {
+                values.emplace_back(instruction.op == Op::OrJump ? 1.0 : 0.0);
+                pc = instruction.target;
+            }
+            break;
+        }
+        case Op::Truth: values.emplace_back(number(popValue()) != 0 ? 1.0 : 0.0); break;
         case Op::Push:
             if (!instruction.textLiteral) {
                 const double literal = instruction.literal();

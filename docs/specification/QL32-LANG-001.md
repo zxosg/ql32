@@ -272,8 +272,10 @@ This string use of `+` is a QL/32 choice; the cited SuperBASIC operator is
 byte sequences exactly and are case-sensitive. Relational comparisons require
 two numbers. Numeric comparison and logical operators return numeric `1` or
 `0`. `NOT` and `AND`, `OR`, `XOR` accept numeric operands only; logical
-operators test each operand for nonzero and evaluate both operands from left
-to right. No implicit number-to-string or string-to-number conversion occurs.
+operators test each operand for nonzero. `AND` and `OR` short-circuit
+(QL/32-specific, ADR-004): the right operand is not evaluated, and not
+type-checked, when the left operand decides the result (`0 AND ...`,
+nonzero `OR ...`). `XOR` always evaluates both operands from left to right. No implicit number-to-string or string-to-number conversion occurs.
 `PRINT` formats either value type directly.
 
 `/` is binary64 division by default and binary32 in SINGLE mode; division by

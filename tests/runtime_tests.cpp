@@ -1319,6 +1319,58 @@ void testSqrtLnExpAtanFunctions() {
     }
 }
 
+void testShortCircuitLogic() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "DEFine FuNction Touch\n"
+        "  calls = calls + 1\n"
+        "  RETurn 1\n"
+        "END DEFine Touch\n"
+        "x = 0\n"
+        "calls = 0\n"
+        "PRINT x <> 0 AND 100 / x > 5\n"
+        "PRINT x = 0 OR 100 / x > 5\n"
+        "PRINT 0 AND Touch()\n"
+        "PRINT 7 OR Touch()\n"
+        "PRINT calls\n"
+        "PRINT 1 AND Touch()\n"
+        "PRINT 0 OR Touch()\n"
+        "PRINT 5 AND 3\n"
+        "PRINT calls\n"
+        "PRINT 1 AND 1 AND 0 AND Touch()\n"
+        "PRINT 0 OR 0 OR 2\n"
+        "PRINT 1 < 2 AND 0 OR 3 XOR 0\n"
+        "PRINT 1 XOR Touch() AND 0\n"
+        "PRINT calls\n"
+        "PRINT NOT 0 AND 0 OR 1\n"
+        "IF x <> 0 AND 100 / x > 5 THEN\n"
+        "  PRINT \"wrong\"\n"
+        "ELSE\n"
+        "  PRINT \"guarded\"\n"
+        "END IF\n"
+        "i = 0\n"
+        "REPeat scan WHILE i < 3 AND i >= 0\n"
+        "  i = i + 1\n"
+        "END REPeat scan\n"
+        "PRINT i\n"
+        "PRINT EVAL(\"x <> 0 AND 100 / x > 5\")\n"
+        "PRINT EVAL(\"1 AND 0 OR 1\")\n"
+        "PRINT 0 AND \"text\"\n"
+        "TRAP y = 1 AND 100 / x\n"
+        "PRINT ERR <> 0\n", output);
+    require(output.str() == "0\n1\n0\n1\n0\n1\n1\n1\n2\n0\n1\n1\n1\n3\n1\nguarded\n3\n0\n1\n0\n1\n",
+            "short-circuit AND/OR skipped, ordered or normalized operands incorrectly");
+
+    ql32::Interpreter typed;
+    bool rejected = false;
+    try {
+        std::ostringstream ignored;
+        typed.execute("PRINT 1 AND \"text\"\n", ignored);
+    } catch (const std::exception&) { rejected = true; }
+    require(rejected, "evaluated non-numeric right operand was accepted");
+}
+
 void testRandomNumberFunctions() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -1989,6 +2041,7 @@ int main() {
         testUnsignedBitFunctionsAndRadixLiterals();
         testTrigonometricFunctionsUseRadians();
         testSqrtLnExpAtanFunctions();
+        testShortCircuitLogic();
         testRandomNumberFunctions();
         testPauseDurationRoundsUpAndResumes();
         testFreeReturnsAllMetricsWithoutSelector();

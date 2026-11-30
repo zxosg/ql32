@@ -1,6 +1,6 @@
 # ADR-004: Short-circuit `AND` and `OR`
 
-**Status:** Accepted direction; syntax details pending implementation
+**Status:** Accepted; implemented (`AndJump`/`OrJump`/`Truth` opcodes)
 **Date:** 30 November 2026
 **Label:** QL/32-specific (diverges from SMSQ/E eager evaluation)
 
@@ -20,8 +20,8 @@ right side is observable and is the point of the change.
 
 - The result stays numeric `1`/`0`, as today. QL32-LANG-001 currently states
   that both operands are evaluated and must be amended.
-- Decide whether a skipped non-numeric right operand is an error (see
-  [audit](../notes/short-circuit-audit.md)).
+- A skipped right operand is not evaluated or type-checked (see
+  [audit](../notes/short-circuit-audit.md)); an evaluated one must be numeric.
 - Compile with conditional jumps, not new VM state; `IF`, `SELect`,
   `REPeat WHILE/UNTIL` and `EVAL` share the same expression compiler.
 - Stack checkpoints for `TRAP` and suspended sessions remain consistent when
