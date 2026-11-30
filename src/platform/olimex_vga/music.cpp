@@ -565,6 +565,13 @@ std::string MusicService::title() const {
     return result;
 }
 
+runtime::MusicSessionId MusicService::owner() const noexcept {
+    impl_->lock();
+    const auto result = impl_->mixer.anyActive() ? impl_->owner : 0;
+    impl_->unlock();
+    return result;
+}
+
 void MusicService::stopSession(runtime::MusicSessionId session) noexcept {
     impl_->lock();
     if (impl_->owner == session) {

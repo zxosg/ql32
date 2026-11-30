@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added the built-in 4×8 Atari-small font as `KFontTiny` (handle 5). Handles returned by `LOADFONT` now start at 6.
+- Added a user-defined debug bar (QL/32-specific): `DEBUGBAR "%free %max %task/%tasks %uptime"` (supervisor shell). Keywords: `%free %max %blocks %min %task %tasks %uptime %clock %cpuload %diskaccess %music %late`; `%music` shows `MUS:n`, the number of the task owning the music stream; `%task` is the focused task number (follows alt-tab), `%cpuload` is the scheduler busy percentage. `DEBUGBAR DEFAULT` restores the standard layout. The layout is built by one portable formatter shared by all boards.
 
 - Fixed: array views no longer enlarge every operand-stack entry and frame (this starved the Olimex heap and broke the Grand Tour music task); `StackEntry` is 40 B and `RuntimeFrame` 296 B again. Report: `docs/test-results/olimex-grand-tour-benchmarks-2026-11-30.md`.
 - Tests: added the `cli_array_views` golden (host and Olimex) and an Olimex smoke-test report for array views and the global lookup cache (`docs/test-results/olimex-views-cache-2026-11-30.md`).

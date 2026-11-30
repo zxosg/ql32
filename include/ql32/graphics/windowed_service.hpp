@@ -128,6 +128,10 @@ public:
     }
     bool debugOverlayEnabled() const noexcept override { return debugOverlayEnabled_; }
     void setDebugOverlayText(const std::string& text) override;
+    bool setDebugOverlayFormat(const std::string& text, std::string& error) override;
+    const runtime::debugbar::Format& debugOverlayFormat() const override {
+        return debugOverlayFormat_;
+    }
 
     // Optional presentation rate limit for slow presenters. Region presents
     // are merged into one pending dirty rectangle and published when
@@ -287,6 +291,7 @@ private:
     RowLayer uiLayer_;
     bool debugOverlayEnabled_ = false;
     std::string debugOverlayText_;
+    runtime::debugbar::Format debugOverlayFormat_ = runtime::debugbar::Format::defaultFormat();
 };
 
 } // namespace ql32::graphics

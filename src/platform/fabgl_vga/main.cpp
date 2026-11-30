@@ -31,6 +31,7 @@
 #include "capabilities.hpp"
 #include "pins.hpp"
 #include "ql32/vm/scheduler.hpp"
+#include "ql32/runtime/file_ops.hpp"
 #include "ql32/vm/tick_batch.hpp"
 #include "ql32/platform/esp32/sd_channels.hpp"
 #include "ql32/platform/esp32/idf_sd.hpp"
@@ -628,6 +629,7 @@ bool replPromptShown = false;
 bool inputCaretVisible = true;
 std::uint32_t lastInputCaretToggle = 0;
 std::uint32_t lastDebugOverlayRefresh = 0;
+ql32::runtime::debugbar::CpuLoadMeter cpuLoadMeter;
 
 #if defined(QL32_BOARD_OLIMEX_ESP32_SBC_FABGL)
 ql32::runtime::YModemSource screenCaptureSource() {
@@ -1058,32 +1060,28 @@ void refreshDebugOverlay() {
     if (static_cast<std::uint32_t>(now - lastDebugOverlayRefresh) < 1000) return;
     lastDebugOverlayRefresh = now;
 
-    const auto freeBytes = boardMemory.freeBytes();
     const auto heap = boardMemory.fragmentationInfo();
-    const std::size_t activeTasks = scheduler ? scheduler->activeTaskCount() : 0;
-    char clockText[16]{};
+    ql32::runtime::debugbar::Sample sample;
+    sample.freeBytes = boardMemory.freeBytes();
+    sample.largestBlockBytes = heap ? heap->largestFreeBlockBytes : 0;
+    sample.blockCount = heap ? heap->allocatedBlockCount : 0;
+    sample.minFreeBytes = boardMemory.minimumFreeBytes().value_or(0);
+    sample.focusedTaskNumber = scheduler ? scheduler->focusedTaskNumber() : 0;
+    sample.taskCount = scheduler ? scheduler->activeTaskCount() : 0;
+    sample.uptimeSeconds = now / 1000;
     const auto timestamp = boardClock.unixTimeSeconds();
     std::tm parts{};
     const std::time_t value = timestamp ? static_cast<std::time_t>(*timestamp) : 0;
-    if (timestamp && gmtime_r(&value, &parts)) {
-        std::snprintf(clockText, sizeof(clockText), "%02d:%02d:%02d",
-                      parts.tm_hour, parts.tm_min, parts.tm_sec);
-    } else {
-        // Unsynchronized wall clock: show uptime instead, marked with "UP".
-        const std::uint32_t seconds = now / 1000;
-        std::snprintf(clockText, sizeof(clockText), "UP %02u:%02u:%02u",
-                      static_cast<unsigned>((seconds / 3600) % 100),
-                      static_cast<unsigned>((seconds / 60) % 60),
-                      static_cast<unsigned>(seconds % 60));
-    }
-    char line[64]{};
-    std::snprintf(line, sizeof(line), "FREE:%lluK MAX:%lluK BLK:%llu TASK:%u/%u %s",
-        static_cast<unsigned long long>(freeBytes / 1024),
-        static_cast<unsigned long long>(heap ? heap->largestFreeBlockBytes / 1024 : 0),
-        static_cast<unsigned long long>(heap ? heap->allocatedBlockCount : 0),
-        static_cast<unsigned>(scheduler ? scheduler->focusedTaskNumber() : 0),
-        static_cast<unsigned>(activeTasks), clockText);
-    graphics->setDebugOverlayText(line);
+    if (timestamp && gmtime_r(&value, &parts))
+        sample.secondsOfDay = static_cast<std::uint32_t>(
+            parts.tm_hour * 3600 + parts.tm_min * 60 + parts.tm_sec);
+    sample.musicTaskNumber = scheduler ? scheduler->musicTaskNumber() : 0;
+    sample.cpuLoadPercent = cpuLoadMeter.sample(micros());
+    const auto disk = ql32::runtime::fileops::activity();
+    sample.diskActiveJobs = disk.activeJobs;
+    sample.diskCompleted = disk.completed;
+    sample.diskTotal = disk.total;
+    graphics->setDebugOverlayText(graphics->debugOverlayFormat().render(sample));
 }
 
 // Slices run back to back for up to this long per loop() pass; the loop only sleeps when idle.
@@ -1095,9 +1093,11 @@ void advanceScheduler() {
     flashHoldPoll();
 #endif
     if (!scheduler) return;
+    const auto batchStart = static_cast<std::uint64_t>(micros());
     schedulerRanSlice = !scheduler->executionPaused() &&
         ql32::vm::tickBatch(*scheduler, kSchedulerBatchMicros,
             [] { return static_cast<std::uint64_t>(micros()); });
+    if (schedulerRanSlice) cpuLoadMeter.addBusy(static_cast<std::uint64_t>(micros()) - batchStart);
     if (uiPresenter) uiPresenter->refresh();
 
     refreshDebugOverlay();

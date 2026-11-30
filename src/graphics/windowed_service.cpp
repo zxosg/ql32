@@ -1142,6 +1142,13 @@ void WindowedService::setDebugOverlayText(const std::string& text) {
         invalidateSystemRegion({0, 0, manager_.screenWidth(), 8});
 }
 
+bool WindowedService::setDebugOverlayFormat(const std::string& text, std::string& error) {
+    runtime::debugbar::Format format;
+    if (!runtime::debugbar::Format::parse(text, format, error)) return false;
+    debugOverlayFormat_ = std::move(format);
+    return true;
+}
+
 void WindowedService::setWindowPixelDepth(SessionId session, PixelDepth depth) {
     discardPresentationBuffer();
     const auto id = ensureWindow(session, 1);

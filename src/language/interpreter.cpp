@@ -6066,11 +6066,26 @@ ExecutionStatus Interpreter::executeInteractiveSlice(
             if (self == tasks.end() || !self->supervisor)
                 throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
                                             "DEBUGBAR is supervisor-only");
-            const std::string argument = command(trim(normalizedLine.substr(8)));
-            if (argument != "ON" && argument != "OFF")
-                throw std::runtime_error("usage: DEBUGBAR ON|OFF");
-            graphics_->setDebugOverlayEnabled(argument == "ON");
-            output << "Debug bar " << (argument == "ON" ? "ON" : "OFF") << '\n';
+            const std::string rawArgument = trim(normalizedLine.substr(8));
+            const std::string argument = command(rawArgument);
+            if (rawArgument.size() >= 2 && rawArgument.front() == '"' && rawArgument.back() == '"') {
+                std::string error;
+                if (!graphics_->setDebugOverlayFormat(
+                        rawArgument.substr(1, rawArgument.size() - 2), error))
+                    throw std::runtime_error(error);
+                graphics_->setDebugOverlayEnabled(true);
+                output << "Debug bar ON\n";
+            } else if (argument == "DEFAULT") {
+                std::string error;
+                graphics_->setDebugOverlayFormat(runtime::debugbar::kDefaultFormat, error);
+                graphics_->setDebugOverlayEnabled(true);
+                output << "Debug bar ON\n";
+            } else if (argument == "ON" || argument == "OFF") {
+                graphics_->setDebugOverlayEnabled(argument == "ON");
+                output << "Debug bar " << argument << '\n';
+            } else {
+                throw std::runtime_error("usage: DEBUGBAR ON|OFF|DEFAULT|\"format\"");
+            }
         } else if (word == "WINDOWMODE" || word.rfind("WINDOWMODE ", 0) == 0) {
             if (!taskControl_ || !graphics_)
                 throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,

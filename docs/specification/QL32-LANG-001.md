@@ -898,7 +898,7 @@ printing. Add `KTaskWait` to wait for completion:
 A supervisor (or already privileged) caller may add `KTaskSupervisor` (2) to grant the
 child the supervisor-only commands: `TASKVIEW`, `TILE`, and the statements
 `PRIORITY id, weight`, `SUSPEND id`, `RESUME id`, `SLICE n`, `WINDOWMODE ISOLATED|SHARED`
-and `DEBUGBAR ON|OFF`. Other callers get an error. These statement names are not reserved:
+and `DEBUGBAR ON|OFF` (the format form `DEBUGBAR "..."` is a supervisor shell command only). Other callers get an error. These statement names are not reserved:
 a variable or user definition with the same name wins.
 Wait mode focuses the child while it runs, then resumes the caller. Child
 failure details are available through `ERR`, `ERR$`, and `ERRX$`. Without wait
