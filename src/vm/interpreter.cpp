@@ -867,6 +867,8 @@ ExecutionStatus Interpreter::runExecution(std::ostream& output,
         }
         const auto saved = state.traps->records[--state.traps->count];
         state.stack.resize(saved.stackDepth);
+        state.viewArguments.erase(std::remove_if(state.viewArguments.begin(), state.viewArguments.end(),
+            [&](const auto& entry) { return entry.first >= saved.stackDepth; }), state.viewArguments.end());
         for (std::size_t f = saved.callDepth; f < state.callFrames.size(); ++f)
             for (const std::string& key : state.callFrames[f].localArrays) state.arrays.erase(key);
         state.callFrames.resize(saved.callDepth);
@@ -1075,8 +1077,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             if (frame->dynamicEvaluation) continue;
             const auto alias = frame->arrayAliases.find(actualName);
             if (alias != frame->arrayAliases.end()) {
-                const auto window = frame->arrayViews.find(target);
-                if (window != frame->arrayViews.end()) view = &window->second;
+                view = frame->viewOf(target);
                 actualName = alias->second;
                 break;
             }
@@ -1146,8 +1147,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         for (auto frame = callFrames.rbegin(); frame != callFrames.rend(); ++frame) {
             if (frame->dynamicEvaluation) continue;
             if (frame->arrayAliases.find(name) != frame->arrayAliases.end()) {
-                const auto window = frame->arrayViews.find(name);
-                return window == frame->arrayViews.end() ? nullptr : &window->second;
+                return frame->viewOf(name);
             }
         }
         return nullptr;
@@ -1349,6 +1349,16 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             arguments.resize(instruction.argCount());
             for (std::size_t i = instruction.argCount(); i-- > 0;)
                 arguments[i] = popEntry();
+            const std::size_t argumentBase = stack.size();
+            std::vector<std::pair<std::size_t, ArrayView>> viewArguments;
+            if (!state.viewArguments.empty()) {
+                for (const auto& entry : state.viewArguments)
+                    if (entry.first >= argumentBase) viewArguments.push_back(entry);
+                state.viewArguments.erase(
+                    std::remove_if(state.viewArguments.begin(), state.viewArguments.end(),
+                                   [&](const auto& entry) { return entry.first >= argumentBase; }),
+                    state.viewArguments.end());
+            }
             std::optional<runtime::ChannelId> selectedChannel;
             if (instruction.channelArgument) {
                 const auto* number = arguments.empty() ? nullptr :
@@ -4322,14 +4332,15 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     else frame.locals[parameter] = 0.0;
                 } else if (const auto* array = std::get_if<ArrayReference>(&arguments[i])) {
                     std::string actualName = array->name;
-                    ArrayView window = array->window;
-                    bool isView = array->view;
+                    ArrayView window;
+                    bool isView = false;
+                    for (const auto& [index, viewWindow] : viewArguments)
+                        if (index == argumentBase + i) { window = viewWindow; isView = true; }
                     if (!callFrames.empty() && !isView) {
                         const auto alias = callFrames.back().arrayAliases.find(actualName);
                         if (alias != callFrames.back().arrayAliases.end()) {
-                            const auto inherited = callFrames.back().arrayViews.find(actualName);
-                            if (inherited != callFrames.back().arrayViews.end()) {
-                                window = inherited->second;
+                            if (const ArrayView* inherited = callFrames.back().viewOf(actualName)) {
+                                window = *inherited;
                                 isView = true;
                             }
                             actualName = alias->second;
@@ -4340,7 +4351,11 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     if ((!parameter.empty() && parameter.back() == '$') !=
                         (!actualName.empty() && actualName.back() == '$'))
                         runtimeError(instruction, "array argument type does not match parameter");
-                    if (isView) frame.arrayViews[parameter] = window;
+                    if (isView) {
+                        if (!frame.arrayViews)
+                            frame.arrayViews = std::make_unique<std::unordered_map<std::string, ArrayView>>();
+                        (*frame.arrayViews)[parameter] = window;
+                    }
                     frame.arrayAliases[parameter] = std::move(actualName);
                 } else if (const auto* reference = std::get_if<VariableReference>(&arguments[i])) {
                     RefBinding binding{parameter, reference->name, static_cast<std::size_t>(-1)};
@@ -4749,8 +4764,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 if (frame->dynamicEvaluation) continue;
                 const auto alias = frame->arrayAliases.find(actualName);
                 if (alias == frame->arrayAliases.end()) continue;
-                const auto window = frame->arrayViews.find(actualName);
-                if (window != frame->arrayViews.end()) inherited = &window->second;
+                inherited = frame->viewOf(actualName);
                 actualName = alias->second;
                 break;
             }
@@ -4762,11 +4776,15 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             const std::size_t baseLength = inherited ? inherited->length : found->second.lengths[0];
             if (static_cast<std::size_t>(last) >= baseLength)
                 runtimeError(instruction, "array view out of bounds");
-            ArrayReference reference{std::move(actualName)};
-            reference.view = true;
-            reference.window = {baseOffset + static_cast<std::size_t>(first),
-                                static_cast<std::size_t>(last - first) + 1};
-            stack.emplace_back(std::move(reference));
+            state.viewArguments.erase(
+                std::remove_if(state.viewArguments.begin(), state.viewArguments.end(),
+                               [&](const auto& entry) { return entry.first >= stack.size(); }),
+                state.viewArguments.end());
+            state.viewArguments.emplace_back(
+                stack.size(),
+                ArrayView{baseOffset + static_cast<std::size_t>(first),
+                          static_cast<std::size_t>(last - first) + 1});
+            stack.emplace_back(ArrayReference{std::move(actualName)});
             break;
         }
         case Op::PushVarRef: stack.emplace_back(VariableReference{instruction.name.str()}); break;
@@ -5575,9 +5593,8 @@ std::optional<runtime::DebugSnapshot> Interpreter::debugInspect() const {
         for (const auto& [localName, arrayName] : frame.arrayAliases) {
             const auto array = state.arrays.find(arrayName);
             if (array == state.arrays.end()) continue;
-            const auto window = frame.arrayViews.find(localName);
-            if (window != frame.arrayViews.end())
-                view.arrays.emplace_back(localName, std::vector<std::size_t>{window->second.length});
+            if (const ArrayView* window = frame.viewOf(localName))
+                view.arrays.emplace_back(localName, std::vector<std::size_t>{window->length});
             else
                 view.arrays.emplace_back(localName, array->second.lengths);
         }
@@ -5705,8 +5722,7 @@ std::optional<runtime::DebugValue> Interpreter::debugEvaluate(
                  frame != execution_->callFrames.rend(); ++frame) {
                 const auto alias = frame->arrayAliases.find(name);
                 if (alias != frame->arrayAliases.end()) {
-                    const auto found = frame->arrayViews.find(name);
-                    if (found != frame->arrayViews.end()) window = &found->second;
+                    window = frame->viewOf(name);
                     name = alias->second;
                     break;
                 }
