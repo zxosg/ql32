@@ -4157,6 +4157,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             frame.function = instruction.expectsValue;
             frame.name = instruction.name;
             frame.passedArguments = arguments.size();
+            frame.locals.reserve(instruction.extra().parameters.size() + instruction.extra().localNames.size());
             for (std::size_t i = 0; i < instruction.extra().parameters.size(); ++i) {
                 const std::string& parameter = instruction.extra().parameters[i];
                 if (i >= arguments.size()) {

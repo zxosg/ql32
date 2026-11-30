@@ -13,7 +13,7 @@ QL32-LANG update is accepted. Status: `planned` unless noted.
 | 4 | Writable string slices (`a$(1 TO 5) = ...`) | QL/32-specific (no SMSQ/E conformance test yet) | – | ADR-007 — implemented |
 | 5 | `&` string concatenation (alongside `+`) — implemented | QL/32-specific (SuperBASIC spelling, strings only) | – | [ADR-008](../decisions/ADR-008-ampersand-concatenation.md) |
 | 6 | Invocation-local arrays — implemented | QL/32-specific | 3 | [ADR-009](../decisions/ADR-009-local-arrays.md) |
-| 7 | VM: slot-indexed locals and parameters | internal | 2, 3, 6 | [baseline](../notes/vm-baseline.md) measured |
+| 7 | VM: slot-indexed locals and parameters — flat frame locals implemented; slot IDs deferred | internal | 2, 3, 6 | [ADR-010](../decisions/ADR-010-flat-frame-locals.md), [baseline](../notes/vm-baseline.md) |
 | 8 | VM: typed numeric arrays (Int32/Float64) | internal | – | [baseline](../notes/vm-baseline.md) measured |
 | 9 | Include-once, library-local data | QL/32-specific | – | ADR pending |
 | 10 | Bounded `EXEC` | QL/32-specific | text-pool growth measured | ADR pending |

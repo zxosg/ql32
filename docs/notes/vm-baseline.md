@@ -34,6 +34,10 @@ map, name lists, alias map) dominates, which is what roadmap item 7 targets.
 A 10,000-element `%` array therefore costs 80 kB payload; Int32 storage
 (roadmap item 8) would cost 40 kB.
 
+## After ADR-010
+
+Flat frame locals cut the procedure-calls workload by about 16% (47 → 40 ms for 20,000 calls). Per-instruction dispatch is now the dominant cost.
+
 ## Targets for items 7 and 8
 
 - Item 7: no hash lookups or per-local heap nodes on call; call cost at least halved in the procedure-calls workload; `RuntimeFrame` smaller than 320 B.
