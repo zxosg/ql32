@@ -61,11 +61,13 @@ ModSource::ModSource(File file, std::size_t size, std::uint32_t sampleRate)
         instrument.loopStart = 2 * bigEndianWord(header + 26);
         instrument.loopLength = 2 * bigEndianWord(header + 28);
         if (instrument.loopLength <= 2) instrument.loopLength = 0;
-        if (instrument.length > size - sampleOffset)
-            throw std::runtime_error("truncated MOD samples");
-        if (instrument.loopLength &&
-            instrument.loopStart + instrument.loopLength > instrument.length)
-            throw std::runtime_error("invalid MOD sample loop");
+        // Real files often declare more sample data than they contain.
+        instrument.length = std::min<std::size_t>(instrument.length, size - sampleOffset);
+        if (instrument.loopLength && instrument.loopStart >= instrument.length)
+            instrument.loopLength = 0;
+        else if (instrument.loopLength)
+            instrument.loopLength = std::min(instrument.loopLength,
+                                             instrument.length - instrument.loopStart);
         sampleOffset += instrument.length;
     }
 
@@ -181,8 +183,14 @@ std::uint32_t ModSource::positionMs() const noexcept {
 }
 
 std::string ModSource::title() const {
-    const auto* first = reinterpret_cast<const char*>(file_.get());
-    return std::string(first, std::find(first, first + 20, '\0'));
+    std::string result;
+    for (std::size_t i = 0; i < 20 && file_[i]; ++i) {
+        const auto c = file_[i];
+        result.push_back(c >= 32 && c < 127 ? static_cast<char>(c) : ' ');
+    }
+    const auto end = result.find_last_not_of(' ');
+    result.erase(end == std::string::npos ? 0 : end + 1);
+    return result;
 }
 
 } // namespace ql32::music

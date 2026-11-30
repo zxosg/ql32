@@ -1396,14 +1396,24 @@ void testModPlayback() {
     bytes[952] = 1;
     reject();
     bytes[952] = 0;
-    bytes[49] = 5;
-    reject();
-    bytes[49] = 4;
     bytes[pattern] = 0x30;
     reject();
     bytes[pattern] = 0;
+
+    // Oversized loops and truncated sample data are clamped, not rejected.
+    bytes[49] = 5;
+    auto clamped = load();
+    clamped.render(pcm.data(), pcm.size());
+    require(pcm[0] == 4 * 24 * 64, "MOD oversized loop not clamped");
+    bytes[49] = 4;
     bytes.pop_back();
-    reject();
+    auto truncated = load();
+    truncated.render(pcm.data(), pcm.size());
+    require(truncated.playing() || truncated.positionMs() > 0, "truncated MOD sample rejected");
+
+    bytes[3] = 7;
+    bytes[4] = ' ';
+    require(load().title() == "MOD", "MOD title not sanitized");
 }
 
 void testModPatternJumpPrecedence() {

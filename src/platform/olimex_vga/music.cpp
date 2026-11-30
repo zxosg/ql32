@@ -86,6 +86,7 @@ struct MusicService::Impl {
     music::Mixer mixer; // Music slot: VTX or WAV stream; Effect slot: BEEP and MUSIC TEST
     std::uint8_t outputVolume = music::DefaultVolume;
     runtime::MusicSessionId owner = 0;
+    bool modLoading = false; // one MOD load at a time bounds PSRAM use
     runtime::MusicPlaybackState playbackState = runtime::MusicPlaybackState::Stopped;
     bool driverInstalled = false;
     bool outputRunning = false;
@@ -348,7 +349,18 @@ public:
                                         "music: unable to allocate MOD in PSRAM");
     }
 
+    ~ModLoad() override {
+        const std::lock_guard<Impl> lock(*service_.impl_);
+        service_.impl_->modLoading = false;
+    }
+
     bool step() override {
+        {
+            const std::lock_guard<Impl> lock(*service_.impl_);
+            if (service_.impl_->owner != 0 && service_.impl_->owner != session_)
+                throw runtime::ServiceError(runtime::ServiceErrorCode::ResourceBusy,
+                                            "music: audio output is owned by another session");
+        }
         const auto capacity = std::min<std::size_t>(4096, size_ - offset_);
         const auto read = source_->readAt(offset_, bytes_.get() + offset_, capacity);
         if (!read)
@@ -407,10 +419,20 @@ std::unique_ptr<runtime::MusicLoad> MusicService::beginPlay(
             if (impl_->owner != 0 && impl_->owner != session)
                 throw runtime::ServiceError(runtime::ServiceErrorCode::ResourceBusy,
                                             "music: audio output is owned by another session");
+            if (impl_->modLoading)
+                throw runtime::ServiceError(runtime::ServiceErrorCode::ResourceBusy,
+                                            "music: another MOD is loading");
+            impl_->modLoading = true;
         }
-        prepareOutput("MUSIC PLAY", true);
-        return std::make_unique<ModLoad>(*this, session, std::move(source),
-                                         static_cast<std::size_t>(byteCount));
+        try {
+            prepareOutput("MUSIC PLAY", true);
+            return std::make_unique<ModLoad>(*this, session, std::move(source),
+                                             static_cast<std::size_t>(byteCount));
+        } catch (...) {
+            const std::lock_guard<Impl> lock(*impl_);
+            impl_->modLoading = false;
+            throw;
+        }
     }
     prepareOutput("MUSIC PLAY", true);
     std::uint8_t signature[2] = {};

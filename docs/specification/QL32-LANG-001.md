@@ -1534,7 +1534,9 @@ On PSRAM-equipped audio targets, `MUSIC PLAY` also accepts four-channel
 yielding between steps. Playback uses the same session ownership, volume,
 pause, resume, stop, and readback as the existing formats. The initial decoder
 supports a subset of ProTracker effects. Modules finish at the end of the order
-list unless pattern commands direct playback elsewhere. The module header
+list unless pattern commands direct playback elsewhere; a backward position
+jump repeats indefinitely. A sample that declares more data than the file
+contains, or a loop beyond the sample, is clamped. The module header
 supplies `MUSIC TITLE$()`, and `MUSIC LEN()` returns zero.
 
 | Statement | Effect |
