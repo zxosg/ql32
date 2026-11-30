@@ -21,6 +21,7 @@ struct ForRange { double start = 0; double end = 0; double step = 1; bool single
 struct ForState { std::size_t callDepth = 0; std::vector<ForRange> ranges; std::size_t item = 0; };
 struct RuntimeFrame {
     std::size_t selectBase = 0;
+    std::size_t passedArguments = 0;
     std::size_t returnAddress = 0;
     std::size_t callInstruction = 0;
     int callSourceLine = 0;

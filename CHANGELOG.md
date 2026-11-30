@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added default (optional) procedure/function parameters (QL/32-specific, ADR-005): `DEFine PROCedure box(x, y, col% = 7, label$ = "")`. Defaults are literals (number, optional `-`, or string matching the `$` suffix), must be trailing, and are applied by a prologue when the caller omits them. Not related to SMSQ/E `PARSTAT`.
 - `AND` and `OR` now short-circuit (QL/32-specific, ADR-004): the right operand is not evaluated or type-checked when the left operand decides the result, so `IF x <> 0 AND 100 / x > 5` is safe. Results are still `1`/`0`; `XOR` still evaluates both operands. Programs relying on side effects in a skipped right operand must call it separately.
 - Added `DEFAULTS WINDOW` / `DEFAULTS FACTORY WINDOW` (QL/32-specific): restores the calling session's window positions and sizes (`#0` console strip, `#1`, ...) to the defaults for the current display mode; plain `DEFAULTS` still leaves geometry alone. Not combinable with `ALL`; out-of-memory is a trappable error.
 - Added `LIST FORMAT [n]` (QL/32-specific): per-session pretty printing of on-screen `LIST` output. 0 raw (default), 1 indent blocks, 2 colour tokens, 3 both. Stored source, files, `SAVE` and `EDIT` are unchanged; `DEFAULTS` resets it. `ql32.inc` names the values `KListRaw`, `KListIndent`, `KListColour`, `KListBoth`.

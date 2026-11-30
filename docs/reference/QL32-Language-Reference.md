@@ -193,7 +193,7 @@ limits and board pin ownership.
 | `ON` | `SELect ON expression` | Introduces the value tested by `SELect`. | `SELect ON mode%` |
 | `REMAINDER` | `= REMAINDER` | Selects the final `SELect` arm when no prior arm matches. | `= REMAINDER: PRINT "other"` |
 | `END SELECT` | `END SELECT` | Closes a `SELect ON` block. Singleton arms use `= value`; ranges use `= first TO last`. | `= 2 TO 4: PRINT "range"` |
-| `DEFINE` | `DEFine PROCedure name(parameters)` or `DEFine FuNction name(parameters)` | Begins a procedure or function definition. `DEF PROC` and `DEF FN` are accepted abbreviations. | `DEF PROC Greet(name$)` |
+| `DEFINE` | `DEFine PROCedure name(parameters)` or `DEFine FuNction name(parameters)` | Begins a procedure or function definition. `DEF PROC` and `DEF FN` are accepted abbreviations. Trailing parameters may have literal defaults (QL/32-specific): `DEFine PROCedure box(x, y, col% = 7, label$ = "box")`; callers may omit them. | `DEF PROC Greet(name$)` |
 | `PROCEDURE` | `DEFine PROCedure name(parameters)` | Defines a statement-callable operation. | `DEF PROC Greet(who$): PRINT "Hi "+who$` |
 | `FUNCTION` | `DEFine FuNction name(parameters)` | Defines a value-returning function. | `DEF FN Twice(x): RETURN x*2` |
 | `END DEFINE` | `END DEFine` | Ends a procedure/function definition. | `END DEFine` |

@@ -111,6 +111,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
         case Op::JumpIfFalse:
         case Op::AndJump:
         case Op::OrJump:
+        case Op::DefaultParam:
         case Op::LoopNext:
         case Op::ExitLoop:
             validTarget(instruction, instruction.target);
@@ -126,7 +127,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
         case Op::Call:
             if (!instruction.builtin && instruction.target >= code.size())
                 invalid(instruction, "call target is invalid");
-            if (!instruction.builtin && instruction.extra().parameters.size() != instruction.argCount())
+            if (!instruction.builtin && instruction.extra().parameters.size() < instruction.argCount())
                 invalid(instruction, "call argument metadata is inconsistent");
             break;
         case Op::DimArray:
@@ -384,6 +385,9 @@ void verifyBytecode(const detail::InstructionSequence& code) {
         } else if (instruction.op == Op::JumpIfFalse || instruction.op == Op::ForInit) {
             merge(instruction.target, after, instruction);
             merge(pc + 1, after, instruction);
+        } else if (instruction.op == Op::DefaultParam) {
+            merge(instruction.target, after, instruction);
+            merge(pc + 1, after, instruction);
         } else if (instruction.op == Op::AndJump || instruction.op == Op::OrJump) {
             merge(instruction.target, after + 1, instruction);
             merge(pc + 1, after, instruction);
@@ -582,7 +586,7 @@ const char* opcodeName(Op op) {
     case Op::LessEqual: return "LESS_EQUAL"; case Op::Greater: return "GREATER";
     case Op::GreaterEqual: return "GREATER_EQUAL"; case Op::And: return "AND";
     case Op::Or: return "OR"; case Op::Xor: return "XOR"; case Op::Negate: return "NEGATE";
-    case Op::Not: return "NOT"; case Op::Truth: return "TRUTH";
+    case Op::Not: return "NOT"; case Op::Truth: return "TRUTH"; case Op::DefaultParam: return "DEFAULT_PARAM";
     case Op::AndJump: return "AND_JUMP"; case Op::OrJump: return "OR_JUMP"; case Op::PrintBegin: return "PRINT_BEGIN";
     case Op::PrintChannel: return "PRINT_CHANNEL"; case Op::PrintStyle: return "PRINT_STYLE";
     case Op::Print: return "PRINT";
@@ -4134,9 +4138,13 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             frame.callBasicLine = instruction.basicLine;
             frame.function = instruction.expectsValue;
             frame.name = instruction.name;
+            frame.passedArguments = arguments.size();
             for (std::size_t i = 0; i < instruction.extra().parameters.size(); ++i) {
                 const std::string& parameter = instruction.extra().parameters[i];
-                if (const auto* array = std::get_if<ArrayReference>(&arguments[i])) {
+                if (i >= arguments.size()) {
+                    if (!parameter.empty() && parameter.back() == '$') frame.locals[parameter] = std::string{};
+                    else frame.locals[parameter] = 0.0;
+                } else if (const auto* array = std::get_if<ArrayReference>(&arguments[i])) {
                     std::string actualName = array->name;
                     if (!callFrames.empty()) {
                         const auto alias = callFrames.back().arrayAliases.find(actualName);
@@ -4545,6 +4553,10 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             stack.emplace_back(value != 0 ? 1.0 : 0.0);
             break;
         }
+        case Op::DefaultParam:
+            if (!callFrames.empty() && instruction.rank < callFrames.back().passedArguments)
+                pc = instruction.target;
+            break;
         case Op::AndJump: case Op::OrJump: {
             const bool decided = (numeric(pop(), instruction) != 0) == (instruction.op == Op::OrJump);
             if (decided) {

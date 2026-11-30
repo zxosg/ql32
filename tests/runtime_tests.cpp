@@ -1319,6 +1319,41 @@ void testSqrtLnExpAtanFunctions() {
     }
 }
 
+void testDefaultParameters() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "DEFine PROCedure box(x, y, col% = 7, label$ = \"box\", off = -2)\n"
+        "  PRINT x; \" \"; y; \" \"; col%; \" \"; label$; \" \"; off\n"
+        "END DEFine box\n"
+        "DEFine FuNction total(a, b = 10)\n"
+        "  RETurn a + b\n"
+        "END DEFine total\n"
+        "box 1, 2\n"
+        "box 1, 2, 3\n"
+        "box 1, 2, 3, \"hi\"\n"
+        "box 1, 2, 3, \"hi\", 5\n"
+        "PRINT total(1)\n"
+        "PRINT total(1, 2)\n"
+        "PRINT EVAL(\"total(5)\")\n"
+        "PRINT total(total(1), total(2, 3))\n", output);
+    require(output.str() == "1 2 7 box -2\n1 2 3 box -2\n1 2 3 hi -2\n1 2 3 hi 5\n11\n3\n15\n16\n",
+            "default parameters were not applied or overridden correctly");
+    for (const char* source : {
+             "DEFine PROCedure p(a, b = 1)\nEND DEFine p\np\n",
+             "DEFine PROCedure p(a, b = 1)\nEND DEFine p\np 1, 2, 3\n",
+             "DEFine PROCedure p(a = 1, b)\nEND DEFine p\n",
+             "DEFine PROCedure p(a = \"x\")\nEND DEFine p\n",
+             "DEFine PROCedure p(a$ = 1)\nEND DEFine p\n",
+             "DEFine PROCedure p(a = b)\nEND DEFine p\n"}) {
+        ql32::Interpreter bad;
+        bool rejected = false;
+        try { std::ostringstream ignored; bad.execute(source, ignored); }
+        catch (const std::exception&) { rejected = true; }
+        require(rejected, "invalid default-parameter program was accepted");
+    }
+}
+
 void testShortCircuitLogic() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -2041,6 +2076,7 @@ int main() {
         testUnsignedBitFunctionsAndRadixLiterals();
         testTrigonometricFunctionsUseRadians();
         testSqrtLnExpAtanFunctions();
+        testDefaultParameters();
         testShortCircuitLogic();
         testRandomNumberFunctions();
         testPauseDurationRoundsUpAndResumes();
