@@ -2328,7 +2328,45 @@ void testTaskArgumentVisibleToWorker() {
     require(out.str() == "scene=3v\n", ("ARG$ got: " + out.str()).c_str());
 }
 
+void testTaskMessaging() {
+    ql32::vm::SessionScheduler scheduler({}, 128);
+    std::ostringstream out;
+    const auto receiver = scheduler.launchWorker(
+        "REPeat wait\n"
+        "  IF MSGCOUNT() >= 2 THEN EXIT wait\n"
+        "  PAUSE 0\n"
+        "END REPeat wait\n"
+        "PRINT MSGRECV$();\"|\";MSGRECV$();\"|\";MSGRECV$();\"|\";MSGCOUNT()\n", out);
+    std::ostringstream sendOut;
+    const auto sender = scheduler.launchWorker(
+        "id = VAL(ARG$())\n"
+        "MSGSEND id, \"hello\"\n"
+        "MSGSEND id, \"from \" & STR$(MYTASK())\n", sendOut);
+    scheduler.setTaskArgument(sender, std::to_string(receiver));
+    for (int i = 0; i < 200; ++i) (void)scheduler.tick();
+    require(out.str() == "hello|from " + std::to_string(sender) + "||0\n",
+            ("messaging got: " + out.str() + sendOut.str() + scheduler.task(receiver)->error + "/" + scheduler.task(sender)->error).c_str());
+    require(scheduler.task(sender)->error.empty(), "sender failed");
+
+    ql32::vm::SessionScheduler limits({}, 128);
+    std::ostringstream limitOut;
+    const auto idle = limits.launchWorker("PAUSE 100000\n", limitOut);
+    const auto flooder = limits.launchWorker(
+        "id = VAL(ARG$())\n"
+        "FOR i = 1 TO 16 : MSGSEND id, \"m\" : NEXT i\n"
+        "TRAP MSGSEND id, \"overflow\"\n"
+        "PRINT \"full \"; ERR\n"
+        "TRAP MSGSEND 9999, \"x\"\n"
+        "PRINT \"gone \"; ERR\n", limitOut);
+    limits.setTaskArgument(flooder, std::to_string(idle));
+    for (int i = 0; i < 200; ++i) (void)limits.tick();
+    require(limitOut.str().find("full ") != std::string::npos &&
+            limitOut.str().find("gone ") != std::string::npos,
+            ("mailbox limits got: " + limitOut.str() + limits.task(flooder)->error).c_str());
+}
+
 int main() {
+    testTaskMessaging();
     testTaskArgumentVisibleToWorker();
     testPrivilegedWorkerRunsSupervisorStatements();
     testTickBatchHonoursBudgetIdleAndUiWait();

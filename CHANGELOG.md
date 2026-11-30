@@ -3,6 +3,19 @@
 ## Unreleased
 
 - Added a user-defined debug bar (QL/32-specific): `DEBUGBAR "%free %max %task/%tasks %uptime"` (supervisor shell). Keywords: `%free %max %blocks %min %task %tasks %uptime %clock %cpuload %diskaccess %music %late`; `%music` shows `MUS:n`, the number of the task owning the music stream; `%task` is the focused task number (follows alt-tab), `%cpuload` is the scheduler busy percentage. `DEBUGBAR DEFAULT` restores the standard layout. The layout is built by one portable formatter shared by all boards.
+
+- Fixed: array views no longer enlarge every operand-stack entry and frame (this starved the Olimex heap and broke the Grand Tour music task); `StackEntry` is 40 B and `RuntimeFrame` 296 B again. Report: `docs/test-results/olimex-grand-tour-benchmarks-2026-11-30.md`.
+- Tests: added the `cli_array_views` golden (host and Olimex) and an Olimex smoke-test report for array views and the global lookup cache (`docs/test-results/olimex-views-cache-2026-11-30.md`).
+
+- Added one-dimensional array views (QL/32-specific, ADR-016): `proc a%(2 TO 5)` passes an aliased window of an array to a procedure or function; views can be forwarded and narrowed.
+- VM: cached global-variable lookup by interned name (internal, ADR-015); about 15% faster global-heavy loops, no behaviour change.
+- Tests: added the `cli_exec_statements` golden (host and Olimex) and an Olimex smoke-test report for `EXEC` and task messaging (`docs/test-results/olimex-exec-messaging-2026-11-30.md`).
+- Added task messaging (QL/32-specific, ADR-014): `MSGSEND id, text$`, `MSGRECV$()`, `MSGCOUNT()` and `MYTASK()`. Each task has a bounded non-blocking mailbox (16 messages of up to 255 characters).
+- Added restricted `EXEC statement$` (QL/32-specific, ADR-013): runs assignments, `PRINT` and command/procedure calls from a string (max 255 characters, no nesting, no control flow). Globals and the caller's locals are visible.
+- `INCLUDE` expands each file once per module (QL/32-specific, ADR-012): repeated or diamond includes no longer fail with duplicate definitions.
+- Tests: added the `cli_roadmap_features` golden (host and Olimex) and an Olimex test report for the roadmap changes (`docs/test-results/olimex-roadmap-2026-11-30.md`).
+- VM: `%` arrays are stored as Int32 (4 bytes per element instead of 8); no behaviour change (ADR-011).
+- VM: numeric fast paths for arithmetic, comparison, load and store, and cheaper FOR cleanup; a further ~16-19% faster loops and calls, no behaviour change.
 - VM: fewer copies per instruction (single fetch, move-based pop, single-lookup store, reused call-argument scratch); about 10–15% faster, no behaviour change.
 - VM: call frames store locals in a flat vector instead of a hash map (internal, ADR-010); about 16% faster procedure calls.
 - Added a `procedure calls` VM benchmark and a recorded VM baseline (`docs/notes/vm-baseline.md`) ahead of slot-indexed locals and typed arrays.

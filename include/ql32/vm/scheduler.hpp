@@ -85,6 +85,7 @@ public:
     TaskId launchWorker(std::string source, std::ostream& output,
                         std::string name = {});
     void setTaskArgument(TaskId id, std::string argument);
+    bool sendMessage(TaskId id, std::string text);
     bool setPrivileged(TaskId id);
     bool isPrivileged(TaskId id) const;
     TaskId launchAndWait(std::string source, std::ostream& output, TaskId parent,

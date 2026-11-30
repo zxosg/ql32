@@ -1,6 +1,8 @@
 #pragma once
 
 #include "ql32/program_store.hpp"
+#include <array>
+#include <deque>
 #include <iosfwd>
 #include <chrono>
 #include <cstddef>
@@ -96,6 +98,14 @@ public:
     // Keeps channels opened by programs in a long-lived interactive session
     // until explicitly closed or until the session itself ends.
     void setTaskArgument(std::string argument) { taskArgument_ = std::move(argument); }
+    // Task mailbox (MSGSEND/MSGRECV$): bounded, owned by the receiving session.
+    static constexpr std::size_t MaximumMessages = 16;
+    static constexpr std::size_t MaximumMessageLength = 255;
+    bool postMessage(std::string text) {
+        if (mailbox_.size() >= MaximumMessages) return false;
+        mailbox_.push_back(std::move(text));
+        return true;
+    }
     void setPersistentSessionResources(bool persistent) noexcept {
         persistentSessionResources_ = persistent;
     }
@@ -181,6 +191,14 @@ private:
     void closeExecutionChannels() noexcept;
     bool channelIsOpen(runtime::ChannelId channel) const;
     std::unordered_map<std::string, Value> variables_;
+    // Direct-mapped cache from interned name to its global's map node (node
+    // addresses are stable). Cleared with variables_.
+    struct GlobalCacheEntry {
+        const void* id = nullptr;
+        const std::string* key = nullptr;
+        Value* value = nullptr;
+    };
+    std::array<GlobalCacheEntry, 64> globalCache_{};
     std::size_t output_column_ = 0;
     runtime::ChannelId default_output_channel_ = 1;
     std::string current_directory_;
@@ -226,6 +244,7 @@ private:
     bool interactiveCommandExecution_ = false;
     bool persistentSessionResources_ = false;
     std::string taskArgument_;
+    std::deque<std::string> mailbox_;
     ProgramStore program_;
     struct ProgramSpill {
         std::string path;

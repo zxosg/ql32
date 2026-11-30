@@ -84,6 +84,11 @@ module and can be called like local definitions. QL/32-specific path rules
   not loaded) has no drive, so relative paths resolve on the platform's default
   storage drive. `CD` does not affect `INCLUDE`.
 
+Each file is expanded once per module: a second `INCLUDE` of the same
+normalized path (diamond or repeated includes) is skipped, so shared libraries and
+`ql32.inc` can be included by several files (QL/32-specific, ADR-012). A cycle is
+still an error.
+
 Expansion is recursive, rejects cycles, limits nesting to 16 files and
 expanded source to 64 KiB, and uses the platform storage service. A numbered
 program may place an `INCLUDE` directive on a line before its executable
@@ -240,6 +245,19 @@ expression syntax and returns a string result unchanged, or formats a numeric
 result with the normal `PRINT` number formatting. Both honor the active math
 precision option. These dynamic functions are QL/32-specific and do not claim
 Psion OPL compatibility.
+
+Task messaging is QL/32-specific (ADR-014). `MSGSEND taskId, message$` appends a
+message of at most 255 characters to an active task's mailbox of 16 messages;
+a full mailbox or inactive task is an error. `MSGRECV$()` removes the oldest
+message (`""` if none), `MSGCOUNT()` returns the queue length and `MYTASK()`
+the caller's task ID. None of these block, so only the calling session is ever
+affected; sessions share no variables.
+
+`EXEC statement$` runs a restricted statement list at runtime (QL/32-specific,
+ADR-013). Statements are separated by `:` and limited to assignments, `PRINT`
+and command or procedure calls; control flow, `INPUT`, `KILL`, declarations
+and nested `EXEC` are errors, as is a string over 255 characters. The fragment
+sees globals and the calling procedure's locals; errors can be trapped.
 
 Precedence from highest to lowest is:
 
@@ -590,7 +608,7 @@ DEFine FuNction Square(value)
 END DEFine
 ```
 
-Definitions are program-level. A function is called in an expression and must return a value; reaching `END DEFine` without one is a runtime error. A procedure is invoked as a statement. `LOCal` creates invocation-local names; `LOCal a(n), m%(r, c)` creates invocation-local arrays (ADR-009) whose bounds are evaluated on entry, which shadow same-named global arrays, may be passed to other procedures, and are released on return or error unwinding. Name lookup searches locals, parameters, then session globals. Recursion is supported with a bounded call stack; nested definitions are excluded from M1. Scalar arguments are copied into each invocation. A dimensioned array passed as a bare argument is aliased by the callee, so element updates are visible to the caller; forwarding that alias through another procedure/function is also supported.
+Definitions are program-level. A function is called in an expression and must return a value; reaching `END DEFine` without one is a runtime error. A procedure is invoked as a statement. `LOCal` creates invocation-local names; `LOCal a(n), m%(r, c)` creates invocation-local arrays (ADR-009) whose bounds are evaluated on entry, which shadow same-named global arrays, may be passed to other procedures, and are released on return or error unwinding. Name lookup searches locals, parameters, then session globals. Recursion is supported with a bounded call stack; nested definitions are excluded from M1. Scalar arguments are copied into each invocation. A dimensioned array passed as a bare argument is aliased by the callee, so element updates are visible to the caller; forwarding that alias through another procedure/function is also supported. QL/32-specific array views (ADR-016): the argument `a(first TO last)` of a one-dimensional array passes an aliased window indexed `0..last-first`; views may be forwarded and narrowed, and out-of-range bounds are runtime errors.
 
 Procedure declarations retain parenthesized parameter lists, but procedure
 calls omit call parentheses: `ShowMessage "Hello"`. Function calls require

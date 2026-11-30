@@ -58,7 +58,8 @@ physical-board behavior has been verified. See the driver matrix below.
   part of the module.
 - `INCLUDE` expands BASIC source files before compilation. Relative paths follow
   the including file's drive and directory (`FFS:/main.bas` includes
-  `FFS:/x.bas`); `"SDC:/x.bas"` names a drive explicitly. Includes
+  `FFS:/x.bas`); `"SDC:/x.bas"` names a drive explicitly. A file included more than once
+  (directly or through other includes) is expanded only the first time. Includes
   and module declarations belong at the start of the source, before executable
   statements and definitions.
 - A program runs in a session. Variables, random state, channels, hardware
@@ -83,6 +84,14 @@ operators and comparisons return numeric `1` or `0`.
 multiple dimensions and are checked on every access. Numeric and string array
 elements start at their type's default value. Dimensioned arrays passed to a
 procedure or function are shared by reference.
+
+**Array views (QL/32-specific, ADR-016):** a call argument `a%(2 TO 5)` passes
+elements 2 to 5 of a one-dimensional array as a window. The callee sees a
+one-dimensional array indexed from `0` to `end - start` that aliases the
+original elements; writes are visible to the caller. Views can be forwarded and
+narrowed again (`inner v%(1 TO 2)`). The bounds must be integers with
+`0 <= start <= end` inside the array. Views apply to arrays and numeric
+parameters; a `$` name followed by `(a TO b)` remains a string slice.
 
 ### Expressions and operators
 
@@ -322,6 +331,8 @@ Task supervisor commands are available in the embedded scheduler REPL. BASIC
 | `ARG$` | `ARG$()` | Returns the argument string passed by `TASK path, arg$` ("" if none). | `scene$ = ARG$()` |
 | `TASK` | `TASK "path.bas"[, KTaskWait + KTaskSupervisor][, arg$]` | Starts a worker session; optional wait suspends only the caller until completion. `KTaskSupervisor` (supervisor callers only) grants `TASKVIEW`, `TILE`, `PRIORITY id,w`, `SUSPEND id`, `RESUME id`, `SLICE n`, `WINDOWMODE ISOLATED\|SHARED`, `DEBUGBAR ON\|OFF`. | `TASK "worker.bas"` |
 | `TASKVIEW` | `TASKVIEW id, x, y, width, height[, offsetX, offsetY]` | Positions/clips a task's graphics canvas. `[DISPLAY]` | `TASKVIEW id%, 0, 0, 120, 120` |
+| `EXEC` | `EXEC statement$` | QL/32-specific. Runs assignments, `PRINT` and command/procedure calls from a string of at most 255 characters; no control flow, `INPUT`, `KILL` or nested `EXEC`. Sees globals and the caller's locals. | `EXEC "x = x + 1: PRINT x"` |
+| `MSGSEND` | `MSGSEND taskId, message$` | QL/32-specific. Appends a message (at most 255 characters) to another active task's mailbox. Errors if the task is not active or its 16-message mailbox is full. Never blocks. | `MSGSEND id%, "go"` |
 | `KILL` | `KILL taskId` | Stops an active task and cleans its session resources. | `KILL id%` |
 | `PAUSE` | `PAUSE milliseconds` | Suspends only the current task; `PAUSE 0` yields to the scheduler. | `PAUSE 100` |
 | `RANDOMIZE` | `RANDOMIZE seed` | Resets the current session's deterministic random generator. | `RANDOMIZE 1234` |
@@ -409,6 +420,9 @@ logical operators.
 | `IN` | `IN(channel)` or `IN(channel, register)` | Reads a scalar device value or register. `[HARDWARE]` | `state% = IN(gpio%)` |
 | `EOF` | `EOF()` or `EOF(channel)` | Tests whether the DATA stream or selected file channel is exhausted. | `IF EOF() THEN PRINT "done"` |
 | `GETCHANNEL` | `GETCHANNEL(selector[, positionOrHandle])` | Returns channel count, handle at a zero-based position, or channel type; selectors are in `ql32.inc`. | `n% = GETCHANNEL(KChannelCount)` |
+| `MSGRECV$` | `MSGRECV$()` | QL/32-specific. Removes and returns the oldest mailbox message, or `""` if none. Never blocks; poll with `MSGCOUNT()` and `PAUSE`. | `m$ = MSGRECV$()` |
+| `MSGCOUNT` | `MSGCOUNT()` | QL/32-specific. Number of messages waiting in this task's mailbox. | `IF MSGCOUNT() THEN ...` |
+| `MYTASK` | `MYTASK()` | QL/32-specific. This task's ID, for use as a reply address. | `MSGSEND parent%, STR$(MYTASK())` |
 | `GETTASK` | `GETTASK(selector[, position])` | Returns task count or a task ID by zero-based position. | `n% = GETTASK(KTaskCount)` |
 | `TASK` | `TASK(path$[, options])` | Starts a task and returns its ID; `KTaskWait` waits for completion. | `id% = TASK("worker.bas")` |
 | `TASKRESULT` | `TASKRESULT(taskId, selector)` | Returns one task result property selected by a `KTaskResult...` constant. | `state% = TASKRESULT(id%, KTaskResultStatus)` |

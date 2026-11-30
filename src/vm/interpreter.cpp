@@ -46,6 +46,13 @@ bool isGraphicsCommandName(const std::string& name) {
 
 namespace ql32 {
 namespace {
+
+// Frame whose locals are in scope: dynamic (EVAL/EXEC) frames see the caller's.
+detail::RuntimeFrame* scopeFrame(std::vector<detail::RuntimeFrame>& frames) {
+    for (auto frame = frames.rbegin(); frame != frames.rend(); ++frame)
+        if (!frame->dynamicEvaluation) return &*frame;
+    return nullptr;
+}
 using detail::Instruction;
 using detail::Op;
 using detail::PrintSeparator;
@@ -56,6 +63,7 @@ using detail::ForRange;
 using detail::ForState;
 using detail::RuntimeFrame;
 using detail::ArrayReference;
+using detail::ArrayView;
 using detail::VariableReference;
 using detail::RefBinding;
 using detail::StackEntry;
@@ -143,6 +151,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
             break;
         case Op::Push:
         case Op::PushArrayRef:
+        case Op::PushArrayView:
         case Op::PushVarRef:
         case Op::Load:
         case Op::StringSlice:
@@ -351,6 +360,10 @@ void verifyBytecode(const detail::InstructionSequence& code) {
             break;
         case Op::ArrayGet:
             consumed = instruction.rank;
+            produced = 1;
+            break;
+        case Op::PushArrayView:
+            consumed = 2;
             produced = 1;
             break;
         case Op::StringSlice:
@@ -634,6 +647,7 @@ const char* opcodeName(Op op) {
     case Op::ArrayGet: return "ARRAY_GET"; case Op::ArraySet: return "ARRAY_SET";
     case Op::StringSliceSet: return "STRING_SLICE_SET";
     case Op::StringSlice: return "STRING_SLICE"; case Op::PushArrayRef: return "PUSH_ARRAY_REF";
+    case Op::PushArrayView: return "PUSH_ARRAY_VIEW";
     case Op::SelectBegin: return "SELECT_BEGIN"; case Op::SelectMatch: return "SELECT_MATCH";
     case Op::SelectRemainder: return "SELECT_REMAINDER"; case Op::SelectEnd: return "SELECT_END";
     }
@@ -853,6 +867,8 @@ ExecutionStatus Interpreter::runExecution(std::ostream& output,
         }
         const auto saved = state.traps->records[--state.traps->count];
         state.stack.resize(saved.stackDepth);
+        state.viewArguments.erase(std::remove_if(state.viewArguments.begin(), state.viewArguments.end(),
+            [&](const auto& entry) { return entry.first >= saved.stackDepth; }), state.viewArguments.end());
         for (std::size_t f = saved.callDepth; f < state.callFrames.size(); ++f)
             for (const std::string& key : state.callFrames[f].localArrays) state.arrays.erase(key);
         state.callFrames.resize(saved.callDepth);
@@ -891,6 +907,23 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
     auto& stack = state.stack;
     auto& forStates = state.forStates;
     auto& callFrames = state.callFrames;
+    // Global lookup by interned name; the key comparison guards against a
+    // pooled address being reused by another name after a program change.
+    const auto globalSlot = [this](const detail::SharedText& name, bool create) -> Value* {
+        const void* id = name.storageId();
+        if (!id) {
+            const auto found = create ? variables_.try_emplace(name.str()).first
+                                      : variables_.find(name.str());
+            return found == variables_.end() ? nullptr : &found->second;
+        }
+        auto& entry = globalCache_[(reinterpret_cast<std::uintptr_t>(id) >> 4) & 63];
+        if (entry.id == id && *entry.key == name.str()) return entry.value;
+        const auto found = create ? variables_.try_emplace(name.str()).first
+                                  : variables_.find(name.str());
+        if (found == variables_.end()) return nullptr;
+        entry = {id, &found->first, &found->second};
+        return &found->second;
+    };
     auto& arrays = state.arrays;
     auto& selectStates = state.selectStates;
     auto& pc = state.pc;
@@ -949,6 +982,12 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                quantizeNumeric(*number, activeInstruction));
         else stack.emplace_back(std::move(std::get<std::string>(value)));
     };
+    auto pushStored = [&](const Value& value, bool preserveInteger) {
+        if (const auto* number = std::get_if<double>(&value))
+            stack.emplace_back(preserveInteger ? *number :
+                               quantizeNumeric(*number, activeInstruction));
+        else stack.emplace_back(std::get<std::string>(value));
+    };
     auto storeInputValue = [&](const std::string& name, const std::string& text,
                                const Instruction& at) {
         Value value;
@@ -969,8 +1008,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             value = name.empty() || name.back() != '%' ?
                 quantizeNumeric(number, &at) : number;
         }
-        if (!callFrames.empty() && callFrames.back().locals.count(name))
-            callFrames.back().locals[name] = std::move(value);
+        if (auto* scope = scopeFrame(callFrames); scope && scope->locals.count(name))
+            scope->locals[name] = std::move(value);
         else variables_[name] = std::move(value);
     };
     const auto splitInputRecord = [](const std::string& text) {
@@ -1033,10 +1072,12 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         }
 
         std::string actualName = target;
+        const ArrayView* view = nullptr;
         for (auto frame = callFrames.rbegin(); frame != callFrames.rend(); ++frame) {
             if (frame->dynamicEvaluation) continue;
             const auto alias = frame->arrayAliases.find(actualName);
             if (alias != frame->arrayAliases.end()) {
+                view = frame->viewOf(target);
                 actualName = alias->second;
                 break;
             }
@@ -1055,9 +1096,9 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 index > 2147483647.0)
                 runtimeError(at, "array index must be a nonnegative integer");
             const auto dimensionIndex = static_cast<std::size_t>(index);
-            if (dimensionIndex >= array.lengths[i])
+            if (dimensionIndex >= (view ? view->length : array.lengths[i]))
                 runtimeError(at, "array index out of bounds");
-            offset += dimensionIndex * stride;
+            offset += dimensionIndex * stride + (view ? view->offset : 0);
             stride *= array.lengths[i];
         }
         array.set(offset, std::move(value));
@@ -1102,6 +1143,15 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         if (state.printChannel == 1) return state.printChannelColumn;
         return state.routedColumns[state.printChannel];
     };
+    auto resolveArrayView = [&](const std::string& name) -> const ArrayView* {
+        for (auto frame = callFrames.rbegin(); frame != callFrames.rend(); ++frame) {
+            if (frame->dynamicEvaluation) continue;
+            if (frame->arrayAliases.find(name) != frame->arrayAliases.end()) {
+                return frame->viewOf(name);
+            }
+        }
+        return nullptr;
+    };
     auto resolveArrayName = [&](const Instruction& instruction) {
         std::string name = instruction.name;
         for (auto frame = callFrames.rbegin(); frame != callFrames.rend(); ++frame) {
@@ -1123,14 +1173,23 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
              value < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
              value > static_cast<double>(std::numeric_limits<std::int32_t>::max())))
             runtimeError(instruction, "Int32 value out of range");
-        if (!callFrames.empty()) {
-            const auto local = callFrames.back().locals.find(instruction.name);
-            if (local != callFrames.back().locals.end()) {
+        if (auto* scope = scopeFrame(callFrames)) {
+            const auto local = scope->locals.find(instruction.name);
+            if (local != scope->locals.end()) {
                 local->second = value;
                 return;
             }
         }
-        variables_[instruction.name] = value;
+        *globalSlot(instruction.name, true) = value;
+    };
+    // forStates is ordered by loop id, so only the tail can hold inner loops.
+    auto eraseInnerLoops = [&](std::size_t loopId, bool inclusive) {
+        auto loop = inclusive ? forStates.lower_bound({loopId, 0})
+                              : forStates.upper_bound({loopId, static_cast<std::size_t>(-1)});
+        while (loop != forStates.end()) {
+            if (loop->second.callDepth == callFrames.size()) loop = forStates.erase(loop);
+            else ++loop;
+        }
     };
     auto rangeContains = [](const ForRange& range, double value) {
         if (range.single) return true;
@@ -1145,14 +1204,15 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 ", column " + std::to_string(instruction.column) +
                 ": incorrect array rank (expected " + std::to_string(instruction.rank) +
                 ", actual " + std::to_string(array.lengths.size()) + ")");
-        std::size_t offset = 0;
+        const ArrayView* view = resolveArrayView(instruction.name.str());
+        std::size_t offset = view ? view->offset : 0;
         std::size_t stride = 1;
         for (std::size_t i = instruction.rank; i-- > 0;) {
             const double index = numeric(pop(), instruction);
             if (std::trunc(index) != index || index < 0 || index > 2147483647.0)
                 runtimeError(instruction, "array index must be a nonnegative integer");
             const auto dimensionIndex = static_cast<std::size_t>(index);
-            if (dimensionIndex >= array.lengths[i])
+            if (dimensionIndex >= (view ? view->length : array.lengths[i]))
                 runtimeError(instruction, "array index out of bounds");
             offset += dimensionIndex * stride;
             stride *= array.lengths[i];
@@ -1289,6 +1349,16 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             arguments.resize(instruction.argCount());
             for (std::size_t i = instruction.argCount(); i-- > 0;)
                 arguments[i] = popEntry();
+            const std::size_t argumentBase = stack.size();
+            std::vector<std::pair<std::size_t, ArrayView>> viewArguments;
+            if (!state.viewArguments.empty()) {
+                for (const auto& entry : state.viewArguments)
+                    if (entry.first >= argumentBase) viewArguments.push_back(entry);
+                state.viewArguments.erase(
+                    std::remove_if(state.viewArguments.begin(), state.viewArguments.end(),
+                                   [&](const auto& entry) { return entry.first >= argumentBase; }),
+                    state.viewArguments.end());
+            }
             std::optional<runtime::ChannelId> selectedChannel;
             if (instruction.channelArgument) {
                 const auto* number = arguments.empty() ? nullptr :
@@ -2053,6 +2123,75 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     setErrorContext(runtime::ErrorCode::None);
                     break;
                 }
+                if (instruction.name == "EXEC") {
+                    const auto* statementText = std::get_if<std::string>(&arguments[0]);
+                    if (!statementText) runtimeError(instruction, "EXEC requires a statement string");
+                    if (statementText->size() > 255)
+                        runtimeError(instruction, "EXEC statement text exceeds 255 characters");
+                    for (const auto& active : callFrames)
+                        if (active.dynamicStatements) runtimeError(instruction, "EXEC cannot be nested");
+                    if (callFrames.size() >= 256) runtimeError(instruction, "call stack limit exceeded");
+                    detail::InstructionSequence fragment;
+                    try {
+                        fragment = detail::compileStatements(*statementText, code);
+                    } catch (const runtime::Error& error) {
+                        runtimeError(instruction, error.what());
+                    }
+                    for (const Instruction& compiled : fragment) {
+                        switch (compiled.op) {
+                        case Op::Jump: case Op::JumpIfFalse: case Op::ForInit: case Op::ForNext:
+                        case Op::LoopNext: case Op::ExitLoop: case Op::SelectBegin:
+                        case Op::SelectMatch: case Op::SelectRemainder: case Op::SelectEnd:
+                        case Op::TrapBegin: case Op::TrapEnd: case Op::Raise: case Op::Stop:
+                        case Op::Return: case Op::FunctionEnd: case Op::DefaultParam:
+                        case Op::DimArray: case Op::LocalArray: case Op::Input:
+                        case Op::Read: case Op::Restore:
+                            runtimeError(instruction, "EXEC statement is not allowed in a fragment");
+                        default: break;
+                        }
+                    }
+                    const std::size_t start = code.instructionCount();
+                    for (const Instruction& compiled : fragment) {
+                        Instruction relocated = compiled;
+                        if (relocated.op == Op::AndJump || relocated.op == Op::OrJump)
+                            relocated.target += start;
+                        code.appendInstruction(std::move(relocated));
+                    }
+                    code.appendInstruction(
+                        Instruction{Op::Return, 0.0, {}, instruction.line, instruction.column});
+                    RuntimeFrame frame;
+                    frame.selectBase = selectStates.size();
+                    frame.returnAddress = pc;
+                    frame.callInstruction = pc == 0 ? 0 : pc - 1;
+                    frame.callSourceLine = instruction.line;
+                    frame.callSourceColumn = instruction.column;
+                    frame.callBasicLine = instruction.basicLine;
+                    frame.dynamicEvaluation = true;
+                    frame.dynamicStatements = true;
+                    frame.dynamicCodeStart = start;
+                    callFrames.push_back(std::move(frame));
+                    pc = start;
+                    break;
+                }
+                if (instruction.name == "MSGSEND") {
+                    if (!taskControl_)
+                        throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                    "task supervisor unavailable");
+                    const auto* numericId = std::get_if<double>(&arguments[0]);
+                    const auto* text = std::get_if<std::string>(&arguments[1]);
+                    if (!numericId || !std::isfinite(*numericId) ||
+                        std::trunc(*numericId) != *numericId || *numericId < 1 ||
+                        *numericId >= std::ldexp(1.0, 64))
+                        runtimeError(instruction, "MSGSEND requires a positive task ID");
+                    if (!text) runtimeError(instruction, "MSGSEND requires a string message");
+                    if (text->size() > MaximumMessageLength)
+                        runtimeError(instruction, "message is longer than 255 characters");
+                    if (!taskControl_->sendMessage(static_cast<runtime::TaskId>(*numericId), *text))
+                        throw runtime::Error(runtime::ErrorCode::InvalidTaskId,
+                                             "task is not active or its mailbox is full");
+                    setErrorContext(runtime::ErrorCode::None);
+                    break;
+                }
                 if (instruction.name == "KILL") {
                     if (!taskControl_)
                         throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
@@ -2374,6 +2513,23 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 }
                 if (instruction.name == "ARG$") {
                     pushValue(taskArgument_);
+                    break;
+                }
+                if (instruction.name == "MYTASK") {
+                    pushValue(static_cast<double>(task_id_));
+                    break;
+                }
+                if (instruction.name == "MSGCOUNT") {
+                    pushValue(static_cast<double>(mailbox_.size()));
+                    break;
+                }
+                if (instruction.name == "MSGRECV$") {
+                    std::string text;
+                    if (!mailbox_.empty()) {
+                        text = std::move(mailbox_.front());
+                        mailbox_.pop_front();
+                    }
+                    pushValue(std::move(text));
                     break;
                 }
                 if (instruction.name == "TICKS" || instruction.name == "TIMER") {
@@ -4176,15 +4332,30 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     else frame.locals[parameter] = 0.0;
                 } else if (const auto* array = std::get_if<ArrayReference>(&arguments[i])) {
                     std::string actualName = array->name;
-                    if (!callFrames.empty()) {
+                    ArrayView window;
+                    bool isView = false;
+                    for (const auto& [index, viewWindow] : viewArguments)
+                        if (index == argumentBase + i) { window = viewWindow; isView = true; }
+                    if (!callFrames.empty() && !isView) {
                         const auto alias = callFrames.back().arrayAliases.find(actualName);
-                        if (alias != callFrames.back().arrayAliases.end()) actualName = alias->second;
+                        if (alias != callFrames.back().arrayAliases.end()) {
+                            if (const ArrayView* inherited = callFrames.back().viewOf(actualName)) {
+                                window = *inherited;
+                                isView = true;
+                            }
+                            actualName = alias->second;
+                        }
                     }
                     if (arrays.find(actualName) == arrays.end())
                         runtimeError(instruction, "array argument is not dimensioned");
                     if ((!parameter.empty() && parameter.back() == '$') !=
                         (!actualName.empty() && actualName.back() == '$'))
                         runtimeError(instruction, "array argument type does not match parameter");
+                    if (isView) {
+                        if (!frame.arrayViews)
+                            frame.arrayViews = std::make_unique<std::unordered_map<std::string, ArrayView>>();
+                        (*frame.arrayViews)[parameter] = window;
+                    }
                     frame.arrayAliases[parameter] = std::move(actualName);
                 } else if (const auto* reference = std::get_if<VariableReference>(&arguments[i])) {
                     RefBinding binding{parameter, reference->name, static_cast<std::size_t>(-1)};
@@ -4237,7 +4408,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             const std::string readTarget = frame.dataReadTarget;
             const std::size_t readRank = frame.dataReadRank;
             std::vector<double> readIndices = std::move(frame.dataReadIndices);
-            if (dynamicEvaluation) {
+            if (dynamicEvaluation && returnsValue) {
                 if (stringifyResult) {
                     if (const auto* number = std::get_if<double>(&result))
                         result = formatNumber(*number);
@@ -4293,7 +4464,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 if (const auto info = memory_->fragmentationInfo()) {
                     const std::size_t elementBytes =
                         !instruction.name.empty() && instruction.name.back() == '$'
-                            ? sizeof(std::string) : sizeof(double);
+                            ? sizeof(std::string)
+                            : instruction.name.back() == '%' ? sizeof(std::int32_t) : sizeof(double);
                     if (static_cast<std::uint64_t>(elements) * elementBytes >
                         info->largestFreeBlockBytes)
                         runtimeError(instruction, "array exceeds available memory");
@@ -4304,6 +4476,9 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             if (!instruction.name.empty() && instruction.name.back() == '$') {
                 array.isString = true;
                 array.strings.resize(elements);
+            } else if (!instruction.name.empty() && instruction.name.back() == '%') {
+                array.isInteger = true;
+                array.integers.resize(elements, 0);
             } else {
                 array.numbers.resize(elements, 0.0);
             }
@@ -4516,8 +4691,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 if (local != callFrames.back().locals.end()) loopValue = &local->second;
             }
             if (!loopValue) {
-                const auto variable = variables_.find(instruction.name);
-                if (variable != variables_.end()) loopValue = &variable->second;
+                loopValue = globalSlot(instruction.name, false);
             }
             if (!loopValue) runtimeError(instruction, "missing FOR variable");
             const double current = numeric(*loopValue, instruction);
@@ -4532,10 +4706,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 runtimeError(instruction, "numeric overflow");
             if (!range.single && rangeContains(range, next)) {
                 assignLoopValue(instruction, next);
-                for (auto loop = forStates.begin(); loop != forStates.end();) {
-                    if (loop->second.callDepth == callFrames.size() && loop->first.first > instruction.loopId()) loop = forStates.erase(loop);
-                    else ++loop;
-                }
+                eraseInnerLoops(instruction.loopId(), false);
                 pc = instruction.target;
                 break;
             }
@@ -4553,27 +4724,18 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 break;
             }
             assignLoopValue(instruction, state.ranges[state.item].start);
-            for (auto loop = forStates.begin(); loop != forStates.end();) {
-                if (loop->second.callDepth == callFrames.size() && loop->first.first > instruction.loopId()) loop = forStates.erase(loop);
-                else ++loop;
-            }
+            eraseInnerLoops(instruction.loopId(), false);
             pc = instruction.target;
             break;
         }
         case Op::LoopNext:
             selectStates.resize((callFrames.empty() ? 0 : callFrames.back().selectBase) + instruction.rank);
-            for (auto loop = forStates.begin(); loop != forStates.end();) {
-                if (loop->second.callDepth == callFrames.size() && loop->first.first > instruction.loopId()) loop = forStates.erase(loop);
-                else ++loop;
-            }
+            eraseInnerLoops(instruction.loopId(), false);
             pc = instruction.target;
             break;
         case Op::ExitLoop:
             selectStates.resize((callFrames.empty() ? 0 : callFrames.back().selectBase) + instruction.rank);
-            for (auto loop = forStates.begin(); loop != forStates.end();) {
-                if (loop->second.callDepth == callFrames.size() && loop->first.first >= instruction.loopId()) loop = forStates.erase(loop);
-                else ++loop;
-            }
+            eraseInnerLoops(instruction.loopId(), true);
             pc = instruction.target;
             break;
         case Op::JumpIfFalse:
@@ -4590,6 +4752,41 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                               : Value{instruction.literal()});
             break;
         case Op::PushArrayRef: stack.emplace_back(ArrayReference{instruction.name}); break;
+        case Op::PushArrayView: {
+            const double last = numeric(pop(), instruction);
+            const double first = numeric(pop(), instruction);
+            if (std::trunc(first) != first || std::trunc(last) != last || first < 0 || last < first ||
+                last > 2147483647.0)
+                runtimeError(instruction, "array view bounds must be integers with 0 <= start <= end");
+            std::string actualName = instruction.name.str();
+            const ArrayView* inherited = nullptr;
+            for (auto frame = callFrames.rbegin(); frame != callFrames.rend(); ++frame) {
+                if (frame->dynamicEvaluation) continue;
+                const auto alias = frame->arrayAliases.find(actualName);
+                if (alias == frame->arrayAliases.end()) continue;
+                inherited = frame->viewOf(actualName);
+                actualName = alias->second;
+                break;
+            }
+            const auto found = arrays.find(actualName);
+            if (found == arrays.end()) runtimeError(instruction, "array is not dimensioned");
+            if (found->second.lengths.size() != 1)
+                runtimeError(instruction, "array view requires a one-dimensional array");
+            const std::size_t baseOffset = inherited ? inherited->offset : 0;
+            const std::size_t baseLength = inherited ? inherited->length : found->second.lengths[0];
+            if (static_cast<std::size_t>(last) >= baseLength)
+                runtimeError(instruction, "array view out of bounds");
+            state.viewArguments.erase(
+                std::remove_if(state.viewArguments.begin(), state.viewArguments.end(),
+                               [&](const auto& entry) { return entry.first >= stack.size(); }),
+                state.viewArguments.end());
+            state.viewArguments.emplace_back(
+                stack.size(),
+                ArrayView{baseOffset + static_cast<std::size_t>(first),
+                          static_cast<std::size_t>(last - first) + 1});
+            stack.emplace_back(ArrayReference{std::move(actualName)});
+            break;
+        }
         case Op::PushVarRef: stack.emplace_back(VariableReference{instruction.name.str()}); break;
         case Op::Load: {
             bool foundLocal = false;
@@ -4597,17 +4794,16 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 if (frame->dynamicEvaluation) continue;
                 const auto local = frame->locals.find(instruction.name);
                 if (local != frame->locals.end()) {
-                    pushValue(local->second,
-                              !instruction.name.empty() && instruction.name.back() == '%');
+                    pushStored(local->second,
+                               !instruction.name.empty() && instruction.name.back() == '%');
                     foundLocal = true;
                 }
                 break;
             }
             if (foundLocal) break;
-            const auto found = variables_.find(instruction.name);
-            if (found != variables_.end()) {
-                pushValue(found->second,
-                          !instruction.name.empty() && instruction.name.back() == '%');
+            if (const Value* found = globalSlot(instruction.name, false)) {
+                pushStored(*found,
+                           !instruction.name.empty() && instruction.name.back() == '%');
             } else if (!instruction.name.empty() && instruction.name.back() == '$') {
                 stack.emplace_back(std::string{});
             } else {
@@ -4616,6 +4812,21 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             break;
         }
         case Op::Store: {
+            if (!stack.empty() && std::holds_alternative<double>(stack.back()) &&
+                !instruction.name.empty() && instruction.name.back() != '$' &&
+                instruction.name.back() != '%') {
+                const double number = std::get<double>(stack.back());
+                stack.pop_back();
+                if (auto* scope = scopeFrame(callFrames)) {
+                    const auto local = scope->locals.find(instruction.name);
+                    if (local != scope->locals.end()) {
+                        local->second = number;
+                        break;
+                    }
+                }
+                *globalSlot(instruction.name, true) = number;
+                break;
+            }
             Value value = pop();
             if (!instruction.name.empty() && instruction.name.back() == '$') {
                 if (!std::holds_alternative<std::string>(value))
@@ -4633,14 +4844,14 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                                  ": Int32 value out of range");
                 }
             }
-            if (!callFrames.empty()) {
-                const auto local = callFrames.back().locals.find(instruction.name);
-                if (local != callFrames.back().locals.end()) {
+            if (auto* scope = scopeFrame(callFrames)) {
+                const auto local = scope->locals.find(instruction.name);
+                if (local != scope->locals.end()) {
                     local->second = std::move(value);
                     break;
                 }
             }
-            variables_[instruction.name] = std::move(value);
+            *globalSlot(instruction.name, true) = std::move(value);
             break;
         }
         case Op::Negate: {
@@ -4685,6 +4896,20 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         }
         case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide:
         case Op::IntegerDivide: case Op::Modulo: case Op::Power: {
+            if (!singlePrecision && stack.size() >= 2 &&
+                (instruction.op == Op::Add || instruction.op == Op::Subtract ||
+                 instruction.op == Op::Multiply)) {
+                const auto* right = std::get_if<double>(&stack.back());
+                const auto* left = std::get_if<double>(&stack[stack.size() - 2]);
+                if (left && right) {
+                    const double result = instruction.op == Op::Add ? *left + *right :
+                        instruction.op == Op::Subtract ? *left - *right : *left * *right;
+                    if (!std::isfinite(result)) runtimeError(instruction, "numeric overflow");
+                    stack.pop_back();
+                    stack.back() = result;
+                    break;
+                }
+            }
             Value right = pop();
             Value left = pop();
             if (instruction.op == Op::Add &&
@@ -4746,6 +4971,24 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         }
         case Op::Equal: case Op::NotEqual: case Op::Less: case Op::LessEqual:
         case Op::Greater: case Op::GreaterEqual: {
+            if (stack.size() >= 2) {
+                const auto* right = std::get_if<double>(&stack.back());
+                const auto* left = std::get_if<double>(&stack[stack.size() - 2]);
+                if (left && right) {
+                    bool fast = false;
+                    switch (instruction.op) {
+                    case Op::Equal: fast = *left == *right; break;
+                    case Op::NotEqual: fast = *left != *right; break;
+                    case Op::Less: fast = *left < *right; break;
+                    case Op::LessEqual: fast = *left <= *right; break;
+                    case Op::Greater: fast = *left > *right; break;
+                    default: fast = *left >= *right; break;
+                    }
+                    stack.pop_back();
+                    stack.back() = fast ? 1.0 : 0.0;
+                    break;
+                }
+            }
             const Value right = pop();
             const Value left = pop();
             bool result = false;
@@ -5014,8 +5257,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 static_cast<std::size_t>(count)));
             if (instruction.extra().targetVariable.empty() || instruction.extra().targetVariable.back() != '$')
                 runtimeError(instruction, "binary IN target must be a string variable");
-            if (!callFrames.empty() && callFrames.back().locals.count(instruction.extra().targetVariable.get()))
-                callFrames.back().locals[instruction.extra().targetVariable.get()] = std::move(value);
+            if (auto* scope = scopeFrame(callFrames); scope && scope->locals.count(instruction.extra().targetVariable.get()))
+                scope->locals[instruction.extra().targetVariable.get()] = std::move(value);
             else variables_[instruction.extra().targetVariable.get()] = std::move(value);
             break;
         }
@@ -5349,7 +5592,10 @@ std::optional<runtime::DebugSnapshot> Interpreter::debugInspect() const {
         for (const auto& [name, value] : frame.locals) view.locals.emplace(name, value);
         for (const auto& [localName, arrayName] : frame.arrayAliases) {
             const auto array = state.arrays.find(arrayName);
-            if (array != state.arrays.end())
+            if (array == state.arrays.end()) continue;
+            if (const ArrayView* window = frame.viewOf(localName))
+                view.arrays.emplace_back(localName, std::vector<std::size_t>{window->length});
+            else
                 view.arrays.emplace_back(localName, array->second.lengths);
         }
         if (frame.returnAddress > 0 && frame.returnAddress <= state.code.instructionCount()) {
@@ -5471,20 +5717,25 @@ std::optional<runtime::DebugValue> Interpreter::debugEvaluate(
         }
         case Op::ArrayGet: {
             std::string name = instruction.name;
+            const ArrayView* window = nullptr;
             for (auto frame = execution_->callFrames.rbegin();
                  frame != execution_->callFrames.rend(); ++frame) {
                 const auto alias = frame->arrayAliases.find(name);
-                if (alias != frame->arrayAliases.end()) { name = alias->second; break; }
+                if (alias != frame->arrayAliases.end()) {
+                    window = frame->viewOf(name);
+                    name = alias->second;
+                    break;
+                }
             }
             const auto array = execution_->arrays.find(name);
             if (array == execution_->arrays.end())
                 throw std::runtime_error("array is not available in debug EVAL");
-            std::size_t offset = 0, stride = 1;
+            std::size_t offset = window ? window->offset : 0, stride = 1;
             std::vector<std::size_t> indexes(instruction.rank);
             for (std::size_t i = instruction.rank; i-- > 0;) {
                 const double index = number(popValue());
                 if (!std::isfinite(index) || std::trunc(index) != index || index < 0 ||
-                    index >= static_cast<double>(array->second.lengths.at(i)))
+                    index >= static_cast<double>(window ? window->length : array->second.lengths.at(i)))
                     throw std::runtime_error("debug EVAL array index out of bounds");
                 indexes[i] = static_cast<std::size_t>(index);
             }

@@ -1,6 +1,7 @@
 #include "ql32/interpreter.hpp"
 #include "ql32/listing_format.hpp"
 #include "language/bytecode.hpp"
+#include "vm/execution_state.hpp"
 #include "ql32/platform/linux/console_ui.hpp"
 #include "ql32/platform/esp32/serial_key_decoder.hpp"
 
@@ -1135,6 +1136,104 @@ void testValAndDynamicEvaluation() {
     }
 }
 
+void testManyGlobalsShareCacheSlots() {
+    std::string source;
+    for (int i = 0; i < 300; ++i) source += "g" + std::to_string(i) + " = " + std::to_string(i) + "\n";
+    source += "total = 0\nFOR r = 1 TO 3\n";
+    for (int i = 0; i < 300; ++i) source += "total = total + g" + std::to_string(i) + "\n";
+    source += "END FOR r\nPRINT total\n";
+    ql32::Interpreter interpreter;
+    for (int run = 0; run < 2; ++run) {
+        std::ostringstream output;
+        interpreter.execute(source, output);
+        require(output.str() == "134550\n", "global lookup cache returned a wrong variable");
+    }
+}
+
+void testArrayViews() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "DIM a%(9)\n"
+        "FOR i = 0 TO 9: a%(i) = i * 10: NEXT i\n"
+        "DEFine PROCedure fill(v%, n)\n"
+        "  FOR k = 0 TO n - 1: v%(k) = 100 + k: NEXT k\n"
+        "END DEFine fill\n"
+        "DEFine FuNction sum(v%, n)\n"
+        "  LOCal t, k\n"
+        "  FOR k = 0 TO n - 1: t = t + v%(k): NEXT k\n"
+        "  RETurn t\n"
+        "END DEFine sum\n"
+        "DEFine PROCedure inner(w%)\n"
+        "  w%(0) = -1\n"
+        "END DEFine inner\n"
+        "DEFine PROCedure outer(v%)\n"
+        "  inner v%(1 TO 2)\n"
+        "  v%(0) = v%(0) + 1\n"
+        "END DEFine outer\n"
+        "DIM b%(3)\n"
+        "DEFine PROCedure swapped(b%, a%)\n"
+        "  inner b%(1 TO 2)\n"
+        "END DEFine swapped\n"
+        "swapped a%, b%\n"
+        "PRINT a%(1); \"|\"; b%(1)\n"
+        "a%(1) = 10\n"
+        "fill a%(3 TO 5), 3\n"
+        "PRINT a%(2); \"|\"; a%(3); \"|\"; a%(5); \"|\"; a%(6)\n"
+        "PRINT sum(a%(1 TO 2), 2)\n"
+        "outer a%(7 TO 9)\n"
+        "PRINT a%(7); \"|\"; a%(8); \"|\"; a%(9)\n"
+        "TRAP fill a%(8 TO 12), 1\n"
+        "PRINT ERR\n"
+        "TRAP PRINT sum(a%(0 TO 1), 3)\n"
+        "PRINT ERR\n",
+        output);
+    require(output.str() == "-1|0\n20|100|102|60\n30\n71|-1|90\n5\n5\n",
+            "array view output is wrong");
+}
+
+void testExecStatements() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "x = 1\n"
+        "EXEC \"x = x + 41: PRINT x\"\n"
+        "DEFine PROCedure bump(n)\n"
+        "  total = total + n\n"
+        "END DEFine bump\n"
+        "EXEC \"bump 5: bump 6\"\n"
+        "PRINT total\n"
+        "DEFine PROCedure scoped\n"
+        "  LOCal v\n"
+        "  v = 7\n"
+        "  EXEC \"v = v * 2\"\n"
+        "  PRINT v\n"
+        "END DEFine scoped\n"
+        "scoped\n"
+        "EXEC \"PRINT 1 AND 0 OR 1\"\n"
+        "TRAP EXEC \"x = 1 / 0\"\n"
+        "EXEC \"PRINT x\"\n",
+        output);
+    require(output.str() == "42\n11\n14\n1\n42\n", "EXEC statement or local-scope behavior is wrong");
+
+    for (const std::string& source : {
+             "EXEC \"IF x THEN PRINT 1\"\n",
+             "EXEC \"FOR i = 1 TO 2: NEXT i\"\n",
+             "EXEC \"EXEC \"\"x = 1\"\"\"\n",
+             "EXEC 5\n",
+             "EXEC \"x = \"\n"}) {
+        bool rejected = false;
+        try {
+            std::ostringstream ignored;
+            ql32::Interpreter rejecting;
+            rejecting.execute(source, ignored);
+        } catch (const ql32::runtime::Error&) {
+            rejected = true;
+        }
+        require(rejected, "EXEC accepted an unsupported statement or argument");
+    }
+}
+
 void testStringExtractionFunctions() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -1486,6 +1585,32 @@ void testAmpersandConcatenation() {
         catch (const std::exception&) { rejected = true; }
         require(rejected, "'&' accepted a numeric operand");
     }
+}
+
+void testIntegerArrayStorage() {
+    ql32::detail::RuntimeArray ints;
+    ints.isInteger = true;
+    ints.integers.resize(4, 0);
+    ints.set(1, ql32::Value{-2147483648.0});
+    ints.set(2, ql32::Value{2147483647.0});
+    require(std::get<double>(ints.get(1)) == -2147483648.0 &&
+            std::get<double>(ints.get(2)) == 2147483647.0 &&
+            std::get<double>(ints.get(0)) == 0.0, "Int32 array round trip failed");
+    require(sizeof(ints.integers[0]) == 4 && ints.numbers.empty(), "Int32 array must not use double storage");
+
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "DIM a%(2), b(2)\n"
+        "a%(0) = 2147483647: a%(1) = -5: b(1) = 1.5\n"
+        "a%(2) = a%(0) - 1\n"
+        "PRINT a%(0); \" \"; a%(1); \" \"; a%(2); \" \"; b(1)\n"
+        "TRAP a%(0) = 2147483648\n"
+        "PRINT ERR <> 0\n"
+        "TRAP a%(0) = 1.5\n"
+        "PRINT ERR <> 0; a%(0)\n", output);
+    require(output.str() == "2147483647 -5 2147483646 1.5\n1\n12147483647\n",
+            ("Int32 array semantics changed: " + output.str()).c_str());
 }
 
 void testLocalArrays() {
@@ -2268,6 +2393,9 @@ int main() {
         testConditionalRepeat();
         testSuperBasicStringSlices();
         testValAndDynamicEvaluation();
+        testManyGlobalsShareCacheSlots();
+        testArrayViews();
+        testExecStatements();
         testStringExtractionFunctions();
         testUnsignedBitFunctionsAndRadixLiterals();
         testTrigonometricFunctionsUseRadians();
@@ -2277,6 +2405,7 @@ int main() {
         testStringSliceAssignment();
         testAmpersandConcatenation();
         testLocalArrays();
+        testIntegerArrayStorage();
         testShortCircuitLogic();
         testRandomNumberFunctions();
         testPauseDurationRoundsUpAndResumes();

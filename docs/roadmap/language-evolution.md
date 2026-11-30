@@ -13,12 +13,12 @@ QL32-LANG update is accepted. Status: `planned` unless noted.
 | 4 | Writable string slices (`a$(1 TO 5) = ...`) | QL/32-specific (no SMSQ/E conformance test yet) | – | ADR-007 — implemented |
 | 5 | `&` string concatenation (alongside `+`) — implemented | QL/32-specific (SuperBASIC spelling, strings only) | – | [ADR-008](../decisions/ADR-008-ampersand-concatenation.md) |
 | 6 | Invocation-local arrays — implemented | QL/32-specific | 3 | [ADR-009](../decisions/ADR-009-local-arrays.md) |
-| 7 | VM: slot-indexed locals and parameters — flat frame locals implemented; slot IDs deferred | internal | 2, 3, 6 | [ADR-010](../decisions/ADR-010-flat-frame-locals.md), [baseline](../notes/vm-baseline.md) |
-| 8 | VM: typed numeric arrays (Int32/Float64) | internal | – | [baseline](../notes/vm-baseline.md) measured |
-| 9 | Include-once, library-local data | QL/32-specific | – | ADR pending |
-| 10 | Bounded `EXEC` | QL/32-specific | text-pool growth measured | ADR pending |
-| 11 | Task messaging | QL/32-specific | – | ADR pending |
-| 12 | One-dimensional array views | QL/32-specific | 7, 8 | later |
+| 7 | VM: slot-indexed locals and parameters — flat frame locals implemented; slot-indexed variables (incl. globals, FOR state) kept as a future speed-up; global lookup cache added | internal | 2, 3, 6 | [ADR-010](../decisions/ADR-010-flat-frame-locals.md), [ADR-015](../decisions/ADR-015-global-lookup-cache.md), [baseline](../notes/vm-baseline.md) |
+| 8 | VM: typed numeric arrays — `%` arrays use Int32 (implemented; Float64 otherwise) | internal | – | [ADR-011](../decisions/ADR-011-typed-numeric-arrays.md) |
+| 9 | Include-once implemented; library-local data deferred (needs a module-scope design) | QL/32-specific | – | [ADR-012](../decisions/ADR-012-include-once.md) |
+| 10 | Bounded `EXEC` | QL/32-specific | text-pool growth measured | Done: [ADR-013](../decisions/ADR-013-restricted-exec.md) |
+| 11 | Task messaging | QL/32-specific | – | Done: [ADR-014](../decisions/ADR-014-task-messaging.md) |
+| 12 | One-dimensional array views | QL/32-specific | 7, 8 | ADR-016 — implemented |
 
 ## Debug bar follow-ups
 

@@ -5,6 +5,7 @@
 
 #include <array>
 #include <map>
+#include <memory>
 #include <cstddef>
 #include <cstdint>
 #include <chrono>
@@ -52,6 +53,12 @@ public:
 private:
     std::vector<Entry> items_;
 };
+// A one-dimensional window onto a dimensioned array: element i of the view is
+// element offset + i of the underlying array.
+struct ArrayView {
+    std::size_t offset = 0;
+    std::size_t length = 0;
+};
 struct RuntimeFrame {
     std::size_t selectBase = 0;
     std::size_t passedArguments = 0;
@@ -64,6 +71,7 @@ struct RuntimeFrame {
     std::string name;
     bool dynamicEvaluation = false;
     bool stringifyResult = false;
+    bool dynamicStatements = false;
     bool dataRead = false;
     std::size_t dynamicCodeStart = 0;
     std::string dataReadTarget;
@@ -71,8 +79,15 @@ struct RuntimeFrame {
     std::vector<double> dataReadIndices;
     FrameLocals locals;
     std::unordered_map<std::string, std::string> arrayAliases;
+    // Rare, so held behind a pointer to keep RuntimeFrame small.
+    std::unique_ptr<std::unordered_map<std::string, ArrayView>> arrayViews;
     std::vector<RefBinding> refBindings;
     std::vector<std::string> localArrays;
+    const ArrayView* viewOf(const std::string& name) const {
+        if (!arrayViews) return nullptr;
+        const auto found = arrayViews->find(name);
+        return found == arrayViews->end() ? nullptr : &found->second;
+    }
 };
 struct ArrayReference { std::string name; };
 struct VariableReference { std::string name; };
@@ -80,14 +95,20 @@ using StackEntry = std::variant<double, std::string, ArrayReference, VariableRef
 // Numeric arrays store 8 B doubles; only string arrays pay for std::string.
 struct RuntimeArray {
     std::vector<std::size_t> lengths;
+    // `%` arrays hold Int32 (4 B/element); other numeric arrays hold Float64.
     std::vector<double> numbers;
+    std::vector<std::int32_t> integers;
     std::vector<std::string> strings;
     bool isString = false;
+    bool isInteger = false;
     Value get(std::size_t offset) const {
-        return isString ? Value{strings.at(offset)} : Value{numbers.at(offset)};
+        if (isString) return Value{strings.at(offset)};
+        if (isInteger) return Value{static_cast<double>(integers.at(offset))};
+        return Value{numbers.at(offset)};
     }
     void set(std::size_t offset, Value value) {
         if (isString) strings[offset] = std::move(std::get<std::string>(value));
+        else if (isInteger) integers[offset] = static_cast<std::int32_t>(std::get<double>(value));
         else numbers[offset] = std::get<double>(value);
     }
 };
@@ -131,6 +152,8 @@ struct VMExecutionState {
     std::size_t sliceInstructions = 0;
     InstructionSequence code;
     std::vector<StackEntry> stack;
+    // Windows for PushArrayView entries, keyed by their operand-stack index.
+    std::vector<std::pair<std::size_t, ArrayView>> viewArguments;
     std::map<std::pair<std::size_t, std::size_t>, ForState> forStates;
     std::vector<RuntimeFrame> callFrames;
     std::unordered_map<std::string, RuntimeArray> arrays;

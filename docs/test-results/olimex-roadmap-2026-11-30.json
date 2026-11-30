@@ -1,0 +1,347 @@
+{
+  "label": "roadmap",
+  "time": "2026-11-30T13:52:16",
+  "idle": [
+    {
+      "total": 4142351,
+      "largest": 3997684,
+      "blocks": 22
+    },
+    {
+      "total": 4142275,
+      "largest": 3997684,
+      "blocks": 23
+    },
+    {
+      "total": 4142275,
+      "largest": 3997684,
+      "blocks": 23
+    }
+  ],
+  "dim": {
+    "d60000": {
+      "before": {
+        "total": 4140279,
+        "largest": 3997684,
+        "blocks": 27
+      },
+      "after": {
+        "total": 3660075,
+        "largest": 3538932,
+        "blocks": 26
+      },
+      "readback": "5",
+      "error": null
+    },
+    "d150000": {
+      "before": {
+        "total": 4140051,
+        "largest": 3997684,
+        "blocks": 27
+      },
+      "after": {
+        "total": 2939847,
+        "largest": 2818036,
+        "blocks": 27
+      },
+      "readback": "5",
+      "error": null
+    },
+    "d450000": {
+      "before": {
+        "total": 4140051,
+        "largest": 3997684,
+        "blocks": 27
+      },
+      "after": {
+        "total": 539847,
+        "largest": 417780,
+        "blocks": 27
+      },
+      "readback": "5",
+      "error": null
+    },
+    "d1000001": {
+      "before": {
+        "total": 4140047,
+        "largest": 3997684,
+        "blocks": 29
+      },
+      "after": null,
+      "readback": null,
+      "error": "VM error: line 3, column 1: array allocation limit exceeded"
+    },
+    "s2000": {
+      "before": {
+        "total": 4140119,
+        "largest": 3997684,
+        "blocks": 25
+      },
+      "after": {
+        "total": 4091891,
+        "largest": 3932148,
+        "blocks": 23
+      },
+      "readback": "q",
+      "error": null
+    }
+  },
+  "footprint": {
+    "idle": {
+      "total": 4142351,
+      "largest": 3997684,
+      "blocks": 22
+    },
+    "tiny": {
+      "in_program": {
+        "total": 4140591,
+        "largest": 3997684,
+        "blocks": 22
+      },
+      "from_repl": {
+        "total": 4136043,
+        "largest": 3997684,
+        "blocks": 25
+      },
+      "after_kill": {
+        "total": 4141963,
+        "largest": 3997684,
+        "blocks": 24
+      }
+    },
+    "big": {
+      "in_program": {
+        "total": 4077375,
+        "largest": 3538932,
+        "blocks": 25
+      },
+      "from_repl": {
+        "total": 4072759,
+        "largest": 3538932,
+        "blocks": 23
+      },
+      "after_kill": {
+        "total": 4141963,
+        "largest": 3997684,
+        "blocks": 26
+      }
+    },
+    "array": {
+      "in_program": {
+        "total": 4135439,
+        "largest": 3997684,
+        "blocks": 22
+      },
+      "from_repl": {
+        "total": 4130915,
+        "largest": 3997684,
+        "blocks": 22
+      },
+      "after_kill": {
+        "total": 4141935,
+        "largest": 3997684,
+        "blocks": 28
+      }
+    }
+  },
+  "golden": {
+    "abbreviations": {
+      "done": false,
+      "output": "t = TASK(\"FFS:/g_abbreviations.bas\")> t = TASK(\"FFS:/g_abbreviations.bas\")\n> BASIC session 2 VM error: line 70, column 1: undefined procedure or function"
+    },
+    "arrays": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_arrays.bas\")> t = TASK(\"FFS:/g_arrays.bas\")\n> 7\n9\n0\nQL/32\n9"
+    },
+    "array_by_reference": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_array_by_reference.bas\")> t = TASK(\"FFS:/g_array_by_reference.bas\")\n> 73\n73"
+    },
+    "block_if": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_block_if.bas\")> t = TASK(\"FFS:/g_block_if.bas\")\n> B\ntruth\nsafe"
+    },
+    "expression_rules": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_expression_rules.bas\")> t = TASK(\"FFS:/g_expression_rules.bas\")\n> 4\n64\n1\n-3\n2\n1\n0\n0.3333333333333333\n0"
+    },
+    "for_exit": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_for_exit.bas\")> t = TASK(\"FFS:/g_for_exit.bas\")\n> 1\n2\nafter\nouter"
+    },
+    "for_inline": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_for_inline.bas\")> t = TASK(\"FFS:/g_for_inline.bas\")\n> 1\n2\n3\n1"
+    },
+    "for_ranges": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_for_ranges.bas\")> t = TASK(\"FFS:/g_for_ranges.bas\")\n> 2\n4\n6\n8\n10\n12\n15\n13\n11\n9\n11\n12\n21\n22\n1\n2\n3\nlate\n2\n4\n6\n9\nafter"
+    },
+    "functions": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_functions.bas\")> t = TASK(\"FFS:/g_functions.bas\")\n> 16\n120"
+    },
+    "language_slice": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_language_slice.bas\")> t = TASK(\"FFS:/g_language_slice.bas\")\n> 13\nQL\"/32\n4"
+    },
+    "numeric_portable": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_numeric_portable.bas\")> t = TASK(\"FFS:/g_numeric_portable.bas\")\n> 0.1\n1e-07\n1e+20\n0.3333333333333333"
+    },
+    "print_separators": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_print_separators.bas\")> t = TASK(\"FFS:/g_print_separators.bas\")\n> AB\nA B\nA       B\nA\nB\nC D\nEF"
+    },
+    "procedure_locals": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_procedure_locals.bas\")> t = TASK(\"FFS:/g_procedure_locals.bas\")\n> 6\n5\n0\n40"
+    },
+    "repeat_control": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_repeat_control.bas\")> t = TASK(\"FFS:/g_repeat_control.bas\")\n> late\n3\ndone"
+    },
+    "repeat_inline": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_repeat_inline.bas\")> t = TASK(\"FFS:/g_repeat_inline.bas\")\n> 1"
+    },
+    "select": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_select.bas\")> t = TASK(\"FFS:/g_select.bas\")\n> range\nremainder\nafter"
+    },
+    "select_edges": {
+      "done": true,
+      "output": "t = TASK(\"FFS:/g_select_edges.bas\")> t = TASK(\"FFS:/g_select_edges.bas\")\n> inclusive and first\nnested select\nremainder fallback\nno match falls through"
+    }
+  },
+  "mode": {
+    "start": {
+      "total": 4142351,
+      "largest": 3997684,
+      "blocks": 22
+    },
+    "log": [
+      {
+        "mode": 0,
+        "dma_free": 197996,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 1,
+        "dma_free": 197996,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 2,
+        "dma_free": 197984,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 0,
+        "dma_free": 197996,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 1,
+        "dma_free": 197464,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 2,
+        "dma_free": 197996,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 0,
+        "dma_free": 197996,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 1,
+        "dma_free": 197988,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 2,
+        "dma_free": 197992,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 0,
+        "dma_free": 197996,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 1,
+        "dma_free": 197984,
+        "dma_largest": 110580,
+        "error": false
+      },
+      {
+        "mode": 2,
+        "dma_free": 197988,
+        "dma_largest": 110580,
+        "error": false
+      }
+    ],
+    "end": {
+      "total": 4142279,
+      "largest": 3932148,
+      "blocks": 28
+    }
+  },
+  "mode_with_task": {
+    "log": [
+      {
+        "mode": 0,
+        "error": false,
+        "text": "fill core=1, PSRAM stress=disabled (0 bytes), DMA heap remaining=145440 bytes\nDisplay mode set to 320x200 (320x200); window contents preserved where possible.\n>"
+      },
+      {
+        "mode": 1,
+        "error": false,
+        "text": "fill core=1, PSRAM stress=disabled (0 bytes), DMA heap remaining=137164 bytes\nDisplay mode set to 320x240 (320x240); window contents preserved where possible.\n>"
+      },
+      {
+        "mode": 2,
+        "error": false,
+        "text": "fill core=1, PSRAM stress=disabled (0 bytes), DMA heap remaining=112584 bytes\nDisplay mode set to 400x300 (400x300); window contents preserved where possible.\n>"
+      },
+      {
+        "mode": 0,
+        "error": false,
+        "text": "fill core=1, PSRAM stress=disabled (0 bytes), DMA heap remaining=144968 bytes\nDisplay mode set to 320x200 (320x200); window contents preserved where possible.\n>"
+      },
+      {
+        "mode": 1,
+        "error": false,
+        "text": "fill core=1, PSRAM stress=disabled (0 bytes), DMA heap remaining=137160 bytes\nDisplay mode set to 320x240 (320x240); window contents preserved where possible.\n>"
+      },
+      {
+        "mode": 2,
+        "error": false,
+        "text": "fill core=1, PSRAM stress=disabled (0 bytes), DMA heap remaining=112568 bytes\nDisplay mode set to 400x300 (400x300); window contents preserved where possible.\n>"
+      }
+    ],
+    "heap": {
+      "total": 4072987,
+      "largest": 3538932,
+      "blocks": 30
+    }
+  },
+  "final": {
+    "total": 4140071,
+    "largest": 3997684,
+    "blocks": 29
+  }
+}

@@ -76,6 +76,24 @@ void testNestedIncludesAndLibraryFunctions() {
             "nested source include did not expose its BASIC library procedures");
 }
 
+void testIncludeOnce() {
+    TempTree files;
+    files.write("lib/base.bas",
+        "CONST KBase = 5\n"
+        "DEFine FuNction Plus(value)\n"
+        "  RETurn value + KBase\n"
+        "END DEFine Plus\n");
+    files.write("lib/a.bas", "INCLUDE \"base.bas\"\n");
+    files.write("lib/b.bas", "INCLUDE \"./base.bas\"\nINCLUDE \"a.bas\"\n");
+    auto storage = std::make_shared<ql32::platform::linux_host::DirectoryStorage>(files.root);
+    ql32::Interpreter interpreter(storage);
+    std::ostringstream output;
+    interpreter.executeResumable(
+        "INCLUDE \"lib/a.bas\"\nINCLUDE \"lib/b.bas\"\nINCLUDE \"lib/base.bas\"\n"
+        "PRINT Plus(1)\n", output);
+    require(output.str() == "6\n", "a file included from several places was expanded twice");
+}
+
 void testIncludeInNumberedProgram() {
     TempTree files;
     files.write("lib/math.bas",
@@ -297,6 +315,7 @@ int main() {
         testDialogFlagsAreAvailableFromQl32Include();
         testSystemInfoConstantsAreAvailableFromQl32Include();
         testListFormatConstantsAreAvailableFromQl32Include();
+        testIncludeOnce();
         testIncludeSafetyAndPlacement();
         testIncludeFollowsIncludingFileDevice();
         testIncludeDefaultDeviceUnchanged();

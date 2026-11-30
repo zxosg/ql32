@@ -150,6 +150,8 @@ public:
                              TaskId caller, std::uint32_t flags,
                              std::string name = {}, std::string argument = {}) = 0;
     virtual bool killTask(TaskId id) = 0;
+    // Returns false when the task is not active or its mailbox is full.
+    virtual bool sendMessage(TaskId, std::string) { return false; }
     virtual bool logon(TaskId id) = 0;
     virtual TaskId logoff() = 0;
     virtual TaskId focusedTask() const = 0;
