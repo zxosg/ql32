@@ -902,9 +902,9 @@ level for `BEEP` and `MUSIC` (integer `0..255`, default `128`; not per session,
 and not persistent across reboot). Playback readback (QL/32-specific)
 uses function syntax in expressions: `MUSIC STATE()` (0 stopped or finished,
 1 playing, 2 paused), `MUSIC POS()` and `MUSIC LEN()` (milliseconds; `LEN` is
-0 when the length is unknown, as for PT3 and SQT; `POS` is the elapsed playing
+0 when the length is unknown, as for PT3, SQT, and MOD; `POS` is the elapsed playing
 time for every format, and for PT3/SQT it keeps counting through loops), `MUSIC VOLUME()`
-(0..255) and `MUSIC TITLE$()` (song title from VTX/YM metadata, else empty).
+(0..255) and `MUSIC TITLE$()` (song title from VTX, YM, or MOD metadata, else empty).
 A program detects the end of a song by `MUSIC STATE() = 0`; a song with a
 loop point repeats indefinitely, so its `STATE()` stays 1 and `POS()` falls
 back at each repeat. Without a music
@@ -1502,9 +1502,17 @@ The first play of a song needs seconds to a few minutes to write the cache. Linu
 raise "music service unavailable" / "audio service unavailable". One session at
 a time owns the output; another session's request raises `ResourceBusy`.
 
+On PSRAM-equipped audio targets, `MUSIC PLAY` also accepts four-channel
+`M.K.` MOD files up to 512 KiB. It reads the file in bounded steps into PSRAM,
+yielding between steps. Playback uses the same session ownership, volume,
+pause, resume, stop, and readback as the existing formats. The initial decoder
+supports a subset of ProTracker effects. Modules finish at the end of the order
+list unless pattern commands direct playback elsewhere. The module header
+supplies `MUSIC TITLE$()`, and `MUSIC LEN()` returns zero.
+
 | Statement | Effect |
 | --- | --- |
-| `MUSIC PLAY path$` | Plays a tracker/chip file; the decoder is chosen from file content: VTX, YM2!/YM3!/YM3b/YM5!/YM6! (raw or LHA `-lh5-`/`-lh0-`), PT3, SQT (see section 8). Loops where the format has a loop point. |
+| `MUSIC PLAY path$` | Plays a tracker/chip file; the decoder is chosen from file content: VTX, YM2!/YM3!/YM3b/YM5!/YM6! (raw or LHA `-lh5-`/`-lh0-`), PT3, SQT, and four-channel `M.K.` MOD on audio targets with PSRAM (see section 8). Loops where the format has a loop point. |
 | `MUSIC WAV path$` | Streams an uncompressed PCM WAV (8-bit unsigned or 16-bit signed, mono/stereo, 4000-48000 Hz, resampled to 22050 Hz) from storage with a 2 KiB buffer. Other formats raise a runtime error. QL/32-specific, not SMSQ/E. |
 | `MUSIC TEST` | Starts a 1 kHz sine test tone until `MUSIC STOP`. |
 | `MUSIC STOP` | Stops all audio from the owning session and releases ownership. |

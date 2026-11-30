@@ -29,6 +29,7 @@ add_library(ql32_portable
   src/music/pt3.cpp
   src/music/pt3_tables.cpp
   src/music/sqt.cpp
+  src/music/mod.cpp
   src/language/interpreter.cpp
   src/language/compact_program.cpp
   src/language/listing_format.cpp

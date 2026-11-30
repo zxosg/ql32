@@ -29,6 +29,8 @@ public:
     void setMemoryService(std::shared_ptr<runtime::MemoryService> memory);
 
     void play(runtime::MusicSessionId session, const std::string& path) override;
+    std::unique_ptr<runtime::MusicLoad> beginPlay(runtime::MusicSessionId session,
+                                                  const std::string& path) override;
     void playWav(runtime::MusicSessionId session, const std::string& path) override;
     void testTone(runtime::MusicSessionId session) override;
     void beep(runtime::MusicSessionId session, std::uint32_t durationMs,
@@ -48,6 +50,7 @@ private:
     // Starts the audio task and I2S driver first, then checks the heap for a song.
     void prepareOutput(const char* what, bool loadsSong);
     void startMusic(runtime::MusicSessionId session, std::unique_ptr<music::AudioSource> source);
+    class ModLoad;
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

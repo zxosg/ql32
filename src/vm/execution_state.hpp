@@ -2,6 +2,7 @@
 
 #include "../language/bytecode.hpp"
 #include "ql32/ui/service.hpp"
+#include "ql32/runtime/music.hpp"
 
 #include <array>
 #include <map>
@@ -107,6 +108,7 @@ struct VMExecutionState {
     std::optional<runtime::ChannelId> printBatchChannel;
     std::optional<ui::RequestId> pendingUiRequest;
     std::optional<runtime::ChannelId> pendingChannelRead;
+    std::unique_ptr<runtime::MusicLoad> pendingMusicLoad;
     ui::RequestKind pendingUiKind = ui::RequestKind::Alert;
     std::uint64_t pendingUiBuilderHandle = 0;
     std::string pendingInputVariable;
