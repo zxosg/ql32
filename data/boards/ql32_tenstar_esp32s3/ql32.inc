@@ -20,6 +20,7 @@ CONST KFontSmall = 1
 CONST KFontNormal = 2
 CONST KFontLarge = 3
 CONST KFontTitle = 4
+CONST KFontTiny = 5
 ' FONT/GFONT style flags; combine Bold and Underline with BOR()
 CONST KFontStyleNormal = 0
 CONST KFontStyleBold = 1

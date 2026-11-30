@@ -70,7 +70,7 @@ private:
 };
 
 bool validBuiltInHandle(FontHandle handle) noexcept {
-    return handle >= 1 && handle <= 4;
+    return handle >= 1 && handle <= 5;
 }
 
 std::pair<std::uint8_t, std::uint8_t> builtInDimensions(FontHandle handle) {
@@ -79,6 +79,7 @@ std::pair<std::uint8_t, std::uint8_t> builtInDimensions(FontHandle handle) {
     case 2: return {6, 12};
     case 3: return {8, 16};
     case 4: return {12, 24};
+    case 5: return {4, 8};
     default: throw std::invalid_argument("unknown built-in font handle");
     }
 }
@@ -187,11 +188,18 @@ const BitmapFont& BitmapFont::builtIn(FontHandle handle) {
             sizeof(font_data::spleen_8x16));
         return font;
     }
-    default: {
+    case 4: {
         static EmbeddedFontReader source(font_data::spleen_12x24,
             sizeof(font_data::spleen_12x24));
         static const BitmapFont font = embedded(&source,
             sizeof(font_data::spleen_12x24));
+        return font;
+    }
+    default: {
+        static EmbeddedFontReader source(font_data::atari_small_4x8,
+            sizeof(font_data::atari_small_4x8));
+        static const BitmapFont font = embedded(&source,
+            sizeof(font_data::atari_small_4x8));
         return font;
     }
     }
@@ -246,7 +254,7 @@ FontHandle FontRegistry::load(const std::string& path) {
         throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
                                     "storage service unavailable");
     auto font = BitmapFont::open(storage_->openRead(path));
-    if (nextHandle_ < 5)
+    if (nextHandle_ < 6)
         throw std::overflow_error("font handles exhausted");
     while (loaded_.find(nextHandle_) != loaded_.end()) {
         if (nextHandle_ == std::numeric_limits<FontHandle>::max())

@@ -1191,8 +1191,8 @@ void testPixelAndFilledShapesRenderOnRetainedCanvas() {
 }
 
 void testFontSelectionChangesNativeTextCellSize() {
-    const std::array<std::pair<std::uint8_t, std::uint8_t>, 4> dimensions{{
-        {5, 8}, {6, 12}, {8, 16}, {12, 24}}};
+    const std::array<std::pair<std::uint8_t, std::uint8_t>, 5> dimensions{{
+        {5, 8}, {6, 12}, {8, 16}, {12, 24}, {4, 8}}};
     for (std::size_t index = 0; index < dimensions.size(); ++index) {
         const auto& font = BitmapFont::builtIn(static_cast<FontHandle>(index + 1));
         require(font.metrics().maxAdvance == dimensions[index].first &&
