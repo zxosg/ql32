@@ -23,7 +23,7 @@ import ql32_ymodem  # noqa: E402
 # or that deliberately fail are not portable to a serial-only TASK run.
 PORTABLE = ["arrays", "array_by_reference", "block_if",
             "expression_rules", "for_exit", "for_inline", "for_ranges", "functions",
-            "language_slice", "roadmap_features", "numeric_portable", "print_separators",
+            "language_slice", "roadmap_features", "exec_statements", "numeric_portable", "print_separators",
             "procedure_locals", "repeat_control", "repeat_inline", "select",
             "select_edges"]
 DONE = b"GOLDEN-DONE"
