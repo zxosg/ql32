@@ -323,6 +323,7 @@ Task supervisor commands are available in the embedded scheduler REPL. BASIC
 | `ARG$` | `ARG$()` | Returns the argument string passed by `TASK path, arg$` ("" if none). | `scene$ = ARG$()` |
 | `TASK` | `TASK "path.bas"[, KTaskWait + KTaskSupervisor][, arg$]` | Starts a worker session; optional wait suspends only the caller until completion. `KTaskSupervisor` (supervisor callers only) grants `TASKVIEW`, `TILE`, `PRIORITY id,w`, `SUSPEND id`, `RESUME id`, `SLICE n`, `WINDOWMODE ISOLATED\|SHARED`, `DEBUGBAR ON\|OFF`. | `TASK "worker.bas"` |
 | `TASKVIEW` | `TASKVIEW id, x, y, width, height[, offsetX, offsetY]` | Positions/clips a task's graphics canvas. `[DISPLAY]` | `TASKVIEW id%, 0, 0, 120, 120` |
+| `EXEC` | `EXEC statement$` | QL/32-specific. Runs assignments, `PRINT` and command/procedure calls from a string of at most 255 characters; no control flow, `INPUT`, `KILL` or nested `EXEC`. Sees globals and the caller's locals. | `EXEC "x = x + 1: PRINT x"` |
 | `KILL` | `KILL taskId` | Stops an active task and cleans its session resources. | `KILL id%` |
 | `PAUSE` | `PAUSE milliseconds` | Suspends only the current task; `PAUSE 0` yields to the scheduler. | `PAUSE 100` |
 | `RANDOMIZE` | `RANDOMIZE seed` | Resets the current session's deterministic random generator. | `RANDOMIZE 1234` |

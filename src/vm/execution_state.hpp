@@ -64,6 +64,7 @@ struct RuntimeFrame {
     std::string name;
     bool dynamicEvaluation = false;
     bool stringifyResult = false;
+    bool dynamicStatements = false;
     bool dataRead = false;
     std::size_t dynamicCodeStart = 0;
     std::string dataReadTarget;

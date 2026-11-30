@@ -219,7 +219,7 @@ constexpr std::string_view builtinCommands[] = {
     "FLASH", "PLOT", "LINE", "RECT", "CIRCLE", "TEXT", "GCOPY",
     "FONT", "GFONT", "UNLOADFONT",
     "CLS", "ROTATE", "WINDOW",
-    "CLOSEWINDOW", "GUPDATE", "MODE", "TILE", "KILL", "TASKVIEW", "BLIT", "BLITRECT", "UNLOADIMAGE", "SAVEIMAGE", "SAVESCREEN", "SETPIXEL",
+    "CLOSEWINDOW", "GUPDATE", "MODE", "TILE", "KILL", "EXEC", "TASKVIEW", "BLIT", "BLITRECT", "UNLOADIMAGE", "SAVEIMAGE", "SAVESCREEN", "SETPIXEL",
     "OUT", "POKE", "POKE_W", "POKE_L",
     "DEALLOC", "XFER", "PAUSE", "RANDOMIZE", "MUSIC", "BEEP", "VOLUME"
 };
@@ -488,7 +488,7 @@ bool isBuiltinName(const std::string& name) {
 }
 
 std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
-    if (instruction.name == "KILL") return {1, false};
+    if (instruction.name == "KILL" || instruction.name == "EXEC") return {1, false};
     if (instruction.name == "TASKVIEW") return {5, false};
     if (instruction.name == "TASK") return {1, instruction.expectsValue};
     if (instruction.name == "TASKRESULT") return {2, true};
@@ -1230,6 +1230,33 @@ public:
         lineMode_ = true;
         block(true);
         if (!check(Kind::End)) error(peek(), "unexpected block terminator");
+    }
+
+    // EXEC fragments: one line of assignments, PRINT and command or procedure
+    // calls (ADR-013). Blocks, jumps, definitions and declarations are rejected.
+    InstructionSequence compileStatements() {
+        detail::TextPoolScope textScope(code_.textPool);
+        lineMode_ = true;
+        bool any = false;
+        while (!check(Kind::End)) {
+            if (match(Kind::Colon)) continue;
+            const bool allowed = check(Kind::Identifier) || check(Kind::Print) ||
+                (check(Kind::BuiltinCommand) && peek().text != "EXEC" &&
+                 peek().text != "KILL" && peek().text != "INPUT");
+            if (!allowed)
+                error(peek(), "EXEC accepts only assignments, PRINT and command or procedure calls");
+            statement(false);
+            any = true;
+            if (!check(Kind::End) && !check(Kind::Colon))
+                error(peek(), "expected end of statement");
+        }
+        if (!any) error(peek(), "EXEC requires a statement");
+        resolveCalls(false);
+        dropCompileOnlyMetadata();
+        code_.functions = enclosingFunctions_;
+        code_.arrays = arrays_;
+        code_.constants = std::move(constants_);
+        return std::move(code_);
     }
 
     InstructionSequence compileExpression() {
@@ -4829,6 +4856,12 @@ detail::InstructionSequence detail::compileExpression(
     const std::string& source, const InstructionSequence& enclosing) {
     Compiler compiler(Lexer(source).scan(), &enclosing);
     return compiler.compileExpression();
+}
+
+detail::InstructionSequence detail::compileStatements(
+    const std::string& source, const InstructionSequence& enclosing) {
+    Compiler compiler(Lexer(source).scan(), &enclosing);
+    return compiler.compileStatements();
 }
 
 std::string detail::expandIncludes(const std::string& source,
