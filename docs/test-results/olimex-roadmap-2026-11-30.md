@@ -13,11 +13,12 @@ Was 1,959,105 B on 2026-11-23.
 ## Hardware
 
 - Flash and boot OK.
-- Golden programs: 16/16 portable programs pass (`tools/ql32-golden-device.py`).
-  The `abbreviations` program is not portable to this harness (known artifact).
+- Golden programs: the 16 previously portable programs pass (`tools/ql32-golden-device.py`).
+  The `abbreviations` program is not portable to this harness (known artifact); the
+  JSON from the memory script records this older list only.
 - New golden `cli_roadmap_features` (short-circuit AND/OR, `&`, `REF` swap, default
   parameter, string slice assignment, local array, `%` array of 20,001 elements,
-  loop) matches the host output on the device.
+  loop) matches the host output on the device (separate `ql32-golden-device.py roadmap_features` run: `PASS`, 1/1; not in the JSON).
 - DIM: 60k/150k/450k numeric elements allocate and read back; 1,000,001 gives
   "array allocation limit exceeded"; a 2000-element string array is OK.
   Same as 2026-11-23.
