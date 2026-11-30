@@ -148,6 +148,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
         case Op::StringSliceSet:
         case Op::Store:
         case Op::Add:
+        case Op::Concat:
         case Op::Subtract:
         case Op::Multiply:
         case Op::Divide:
@@ -252,6 +253,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
             consumed = 1;
             break;
         case Op::Add:
+        case Op::Concat:
         case Op::Subtract:
         case Op::Multiply:
         case Op::Divide:
@@ -588,7 +590,7 @@ void printSeparator(PrintSeparator separator, std::ostream& output, std::size_t&
 const char* opcodeName(Op op) {
     switch (op) {
     case Op::Push: return "PUSH"; case Op::Load: return "LOAD"; case Op::Store: return "STORE";
-    case Op::Add: return "ADD"; case Op::Subtract: return "SUBTRACT";
+    case Op::Concat: return "CONCAT"; case Op::Add: return "ADD"; case Op::Subtract: return "SUBTRACT";
     case Op::Multiply: return "MULTIPLY"; case Op::Divide: return "DIVIDE";
     case Op::IntegerDivide: return "INTEGER_DIVIDE"; case Op::Modulo: return "MODULO";
     case Op::Power: return "POWER"; case Op::Equal: return "EQUAL";
@@ -4642,6 +4644,16 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             }
             break;
         }
+        case Op::Concat: {
+            Value right = pop();
+            Value left = pop();
+            auto* a = std::get_if<std::string>(&left);
+            const auto* b = std::get_if<std::string>(&right);
+            if (!a || !b) runtimeError(instruction, "string operands required for '&'");
+            a->append(*b);
+            stack.push_back(std::move(*a));
+            break;
+        }
         case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide:
         case Op::IntegerDivide: case Op::Modulo: case Op::Power: {
             Value right = pop();
@@ -5456,6 +5468,14 @@ std::optional<runtime::DebugValue> Interpreter::debugEvaluate(
         }
         case Op::Negate: values.emplace_back(-number(popValue())); break;
         case Op::Not: values.emplace_back(number(popValue()) == 0 ? 1.0 : 0.0); break;
+        case Op::Concat: {
+            const auto right = popValue();
+            const auto left = popValue();
+            if (!std::holds_alternative<std::string>(left) || !std::holds_alternative<std::string>(right))
+                throw std::runtime_error("debug EVAL type mismatch");
+            values.emplace_back(std::get<std::string>(left) + std::get<std::string>(right));
+            break;
+        }
         case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide:
         case Op::IntegerDivide: case Op::Modulo: case Op::Power:
         case Op::Equal: case Op::NotEqual: case Op::Less: case Op::LessEqual:

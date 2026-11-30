@@ -1464,6 +1464,30 @@ void testStringSliceAssignment() {
     }
 }
 
+void testAmpersandConcatenation() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "a$ = \"ab\"\n"
+        "b$ = \"cd\"\n"
+        "PRINT a$ & b$\n"
+        "PRINT a$ & \"-\" + b$ & \"!\"\n"
+        "PRINT a$&b$\n"
+        "Hello$ = \"Z\"\n"
+        "PRINT a$ &Hello$\n"
+        "PRINT &H1F; \" \"; &B101; \" \"; &HFF + 1\n"
+        "PRINT EVAL$(\"a$ & b$\")\n", output);
+    require(output.str() == "abcd\nab-cd!\nabcd\nabZ\n31 5 256\nabcd\n",
+            "ampersand concatenation produced wrong results");
+    for (const char* source : {"PRINT \"a\" & 1\n", "PRINT 1 & \"a\"\n"}) {
+        ql32::Interpreter bad;
+        bool rejected = false;
+        try { std::ostringstream ignored; bad.execute(source, ignored); }
+        catch (const std::exception&) { rejected = true; }
+        require(rejected, "'&' accepted a numeric operand");
+    }
+}
+
 void testShortCircuitLogic() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -2189,6 +2213,7 @@ int main() {
         testDefaultParameters();
         testReferenceParameters();
         testStringSliceAssignment();
+        testAmpersandConcatenation();
         testShortCircuitLogic();
         testRandomNumberFunctions();
         testPauseDurationRoundsUpAndResumes();

@@ -194,7 +194,7 @@ errors.
 
 M1's target operators are unary `+ - NOT`, binary `+ - * / DIV MOD ^`,
 numeric comparisons, string equality/inequality, `AND OR XOR`, parentheses,
-function calls, and array indexing. `&`, approximate equality `==`,
+function calls, and array indexing. Approximate equality `==`,
 bitwise operators, and chained comparisons are outside M1.
 
 The math functions `SIN(angle)` and `COS(angle)` accept finite numeric angles
@@ -267,8 +267,9 @@ With `OPTION KOptMathSingle`, they are rounded to binary32 as they enter
 calculations and after each result. Arithmetic operators require numeric
 operands and do not parse strings implicitly. Binary
 `+` adds two numbers or concatenates two strings; it rejects a mixed pair.
-This string use of `+` is a QL/32 choice; the cited SuperBASIC operator is
-`&`, which M1 does not implement. String equality and inequality compare UTF-8
+This string use of `+` is a QL/32 choice. The SuperBASIC spelling `&` is also
+accepted (ADR-008): it has the additive precedence of `+`, requires two strings
+and rejects numbers. String equality and inequality compare UTF-8
 byte sequences exactly and are case-sensitive. Relational comparisons require
 two numbers. Numeric comparison and logical operators return numeric `1` or
 `0`. `NOT` and `AND`, `OR`, `XOR` accept numeric operands only; logical

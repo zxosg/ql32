@@ -67,7 +67,7 @@ enum class Kind : std::uint8_t {
     Print, At, Data, Read, Restore, Stop, If, Then, Else, EndKeyword, Go, Goto, Dim, Const, Option,
     Select, On, Remainder, Remark,
     For, To, Step, Next, Repeat, While, Until, Trap, Raise, Exit, Define, Procedure, Function, Local, Return,
-    Plus, Minus, Star, Slash, Div, Mod, Power,
+    Plus, Minus, Ampersand, Star, Slash, Div, Mod, Power,
     Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual,
     And, Or, Xor, Not,
     Semicolon, Comma, Exclamation, Backslash, Hash,
@@ -695,8 +695,7 @@ private:
             } else if (std::isdigit(static_cast<unsigned char>(c)) ||
                        (c == '.' && std::isdigit(static_cast<unsigned char>(peek(1))))) {
                 emit(tokens, number());
-            } else if (c == '&' && (peek(1) == 'H' || peek(1) == 'h' ||
-                                    peek(1) == 'B' || peek(1) == 'b')) {
+            } else if (c == '&' && startsRadixLiteral()) {
                 emit(tokens, radixNumber());
             } else if (c == '"') {
                 emit(tokens, string());
@@ -706,6 +705,7 @@ private:
                 switch (c) {
                 case '+': emit(tokens, single(Kind::Plus)); break;
                 case '-': emit(tokens, single(Kind::Minus)); break;
+                case '&': emit(tokens, single(Kind::Ampersand)); break;
                 case '*': emit(tokens, single(Kind::Star)); break;
                 case '/': emit(tokens, single(Kind::Slash)); break;
                 case '^': emit(tokens, single(Kind::Power)); break;
@@ -831,6 +831,21 @@ private:
             !std::isfinite(value))
             fail("invalid number");
         return numberToken(value, column, start);
+    }
+    // `&H1F` / `&B101` are literals only when every following alphanumeric
+    // character is a digit of that base; otherwise `&` is concatenation (`a$&Hello$`).
+    bool startsRadixLiteral() const {
+        const char prefix = static_cast<char>(std::toupper(static_cast<unsigned char>(peek(1))));
+        if (prefix != 'H' && prefix != 'B') return false;
+        std::size_t i = 2;
+        if (!std::isalnum(static_cast<unsigned char>(peek(i)))) return false;
+        for (; std::isalnum(static_cast<unsigned char>(peek(i))); ++i) {
+            const char ch = peek(i);
+            const bool ok = prefix == 'H' ? std::isxdigit(static_cast<unsigned char>(ch)) != 0
+                                          : ch == '0' || ch == '1';
+            if (!ok) return false;
+        }
+        return true;
     }
     Token radixNumber() {
         const auto start = offset_;
@@ -3248,8 +3263,9 @@ private:
         }
     }
     void additive() {
-        term(); while (match(Kind::Plus) || match(Kind::Minus)) {
-            const Token op = previous(); term(); emit(op.kind == Kind::Plus ? Op::Add : Op::Subtract, op);
+        term(); while (match(Kind::Plus) || match(Kind::Minus) || match(Kind::Ampersand)) {
+            const Token op = previous(); term();
+            emit(op.kind == Kind::Plus ? Op::Add : op.kind == Kind::Ampersand ? Op::Concat : Op::Subtract, op);
         }
     }
     void term() {

@@ -11,7 +11,7 @@ QL32-LANG update is accepted. Status: `planned` unless noted.
 | 2 | Default (optional) procedure parameters — implemented | QL/32-specific | – | ADR pending |
 | 3 | Explicit `REF` scalar parameters | QL/32-specific | 2 (call contract) | ADR-006 — implemented |
 | 4 | Writable string slices (`a$(1 TO 5) = ...`) | QL/32-specific (no SMSQ/E conformance test yet) | – | ADR-007 — implemented |
-| 5 | `&` string concatenation (alongside `+`) | SMSQ/E-compatible (needs reference + test) | – | LANG update |
+| 5 | `&` string concatenation (alongside `+`) — implemented | QL/32-specific (SuperBASIC spelling, strings only) | – | [ADR-008](../decisions/ADR-008-ampersand-concatenation.md) |
 | 6 | Invocation-local arrays | QL/32-specific | 3 | ADR pending |
 | 7 | VM: slot-indexed locals and parameters | internal | 2, 3, 6 | design note |
 | 8 | VM: typed numeric arrays (Int32/Float64) | internal | – | design note |
