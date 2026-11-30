@@ -2,6 +2,7 @@
 #include "ql32/music/ay38912.hpp"
 #include "ql32/music/dac_format.hpp"
 #include "ql32/music/mixer.hpp"
+#include "ql32/music/mod.hpp"
 #include "ql32/music/song_loader.hpp"
 #include "ql32/music/pt3.hpp"
 #include "ql32/music/sqt.hpp"
@@ -87,7 +88,7 @@ std::vector<std::uint8_t> syntheticVtx() {
     return bytes;
 }
 
-class FakeMusic final : public ql32::runtime::MusicService {
+class FakeMusic : public ql32::runtime::MusicService {
 public:
     void play(ql32::runtime::MusicSessionId session, const std::string& path) override {
         owner = session; lastPath = path; current = ql32::runtime::MusicPlaybackState::Playing;
@@ -252,6 +253,83 @@ void testMusicBasicCommands() {
     require(music->toneRequested && music->owner == 0,
             "MUSIC TEST did not start the test tone or MUSIC STOP did not stop it");
 }
+class LoadingMusic final : public FakeMusic {
+public:
+    std::unique_ptr<ql32::runtime::MusicLoad> beginPlay(
+        ql32::runtime::MusicSessionId session, const std::string& path) override {
+        ++started;
+        return std::make_unique<Load>(*this, session, path);
+    }
+
+    unsigned started = 0;
+    unsigned released = 0;
+    bool fail = false;
+
+private:
+    class Load final : public ql32::runtime::MusicLoad {
+    public:
+        Load(LoadingMusic& music, ql32::runtime::MusicSessionId session, std::string path)
+            : music_(music), session_(session), path_(std::move(path)) {}
+        ~Load() override { ++music_.released; }
+
+        bool step() override {
+            if (++steps_ < 2) return false;
+            if (music_.fail)
+                throw ql32::runtime::ServiceError(ql32::runtime::ServiceErrorCode::IoError,
+                                                  "short MOD read");
+            music_.play(session_, path_);
+            return true;
+        }
+
+    private:
+        LoadingMusic& music_;
+        ql32::runtime::MusicSessionId session_;
+        std::string path_;
+        unsigned steps_ = 0;
+    };
+};
+
+void testMusicPlayContinuation() {
+    using ql32::ExecutionStatus;
+    auto music = std::make_shared<LoadingMusic>();
+    ql32::Interpreter interpreter({}, {}, {}, {}, {}, {}, {}, 42, {}, {}, {}, {}, music);
+    std::ostringstream output;
+    const std::string program = R"(
+DEFine FuNction SongPath
+    PRINT "path"
+    RETURN "FFS:/fixture.mod"
+END DEFine SongPath
+MUSIC PLAY SongPath()
+MUSIC PAUSE
+MUSIC RESUME
+MUSIC STOP
+PRINT "done"
+)";
+    require(interpreter.executeResumable(program, output) == ExecutionStatus::Yielded,
+            "MUSIC PLAY load did not yield");
+    require(output.str() == "path\n" && music->owner == 0,
+            "MUSIC PLAY published playback or continued before the load finished");
+    require(interpreter.resume(output) == ExecutionStatus::Completed,
+            "MUSIC PLAY did not resume");
+    require(output.str() == "path\ndone\n" && music->started == 1 &&
+            music->released == 1 && music->lastPath == "FFS:/fixture.mod" && music->owner == 0,
+            "MUSIC PLAY replayed its operand or failed to release its load");
+
+    music->fail = true;
+    output.str("");
+    require(interpreter.executeResumable("TRAP MUSIC PLAY \"FFS:/bad.mod\"\nPRINT ERR\n", output)
+            == ExecutionStatus::Yielded, "trapped MUSIC PLAY did not yield");
+    require(interpreter.resume(output) == ExecutionStatus::Completed &&
+            output.str() == std::to_string(static_cast<int>(ql32::runtime::ErrorCode::IoError)) + "\n" &&
+            music->released == 2, "resumed MUSIC PLAY failure was not trapped or released");
+
+    require(interpreter.executeResumable(program, output) == ExecutionStatus::Yielded,
+            "MUSIC PLAY cancellation fixture did not yield");
+    interpreter.abortExecution();
+    require(music->released == 3 && music->owner == 0,
+            "aborting MUSIC PLAY retained the load or started playback");
+}
+
 void testMusicReadback() {
     auto music = std::make_shared<FakeMusic>();
     ql32::Interpreter interpreter({}, {}, {}, {}, {}, {}, {}, 42, {}, {}, {}, {}, music);
@@ -1266,6 +1344,147 @@ void testVtxStreamedCache() {
     storage.failWritesWithBadAlloc = false;
 }
 
+void testModPlayback() {
+    using ql32::music::ModSource;
+    constexpr std::size_t pattern = ModSource::HeaderBytes;
+    constexpr std::size_t sample = pattern + 1024;
+    std::vector<std::uint8_t> bytes(sample + 8, 0);
+    bytes[0] = 'M';
+    bytes[1] = 'O';
+    bytes[2] = 'D';
+    bytes[43] = 4; // First instrument has eight signed PCM samples.
+    bytes[45] = 64;
+    bytes[49] = 4; // Loop over the whole instrument.
+    bytes[950] = 1;
+    std::copy_n("M.K.", 4, bytes.begin() + 1080);
+    std::fill(bytes.begin() + sample, bytes.end(), 24);
+    for (std::size_t voice = 0; voice < 4; ++voice) {
+        bytes[pattern + voice * 4 + 1] = 214;
+        bytes[pattern + voice * 4 + 2] = 0x10;
+    }
+    bytes[pattern + 2] |= 0x0f;
+    bytes[pattern + 3] = 1; // One tick per row.
+    bytes[pattern + 16 + 2] = 0x0d; // End after the second row.
+    const auto load = [&] {
+        ModSource::File file(new std::uint8_t[bytes.size()],
+                             [](std::uint8_t* data) { delete[] data; });
+        std::copy(bytes.begin(), bytes.end(), file.get());
+        return ModSource(std::move(file), bytes.size());
+    };
+
+    auto mod = load();
+    require(mod.playing() && mod.title() == "MOD", "MOD metadata invalid");
+    std::array<std::int16_t, 1000> pcm{};
+    mod.render(pcm.data(), pcm.size());
+    require(std::all_of(pcm.begin(), pcm.begin() + 882,
+                        [](auto value) { return value == 4 * 24 * 64; }),
+            "MOD did not mix and loop all four voices");
+    require(std::all_of(pcm.begin() + 882, pcm.end(),
+                        [](auto value) { return value == 0; }),
+            "MOD did not emit silence after the end");
+    require(!mod.playing() && mod.positionMs() == 40, "MOD end position invalid");
+
+    const auto reject = [&] {
+        bool rejected = false;
+        try { (void)load(); }
+        catch (const std::runtime_error&) { rejected = true; }
+        require(rejected, "invalid MOD accepted");
+    };
+    bytes[950] = 0;
+    reject();
+    bytes[950] = 1;
+    bytes[952] = 1;
+    reject();
+    bytes[952] = 0;
+    bytes[pattern] = 0x30;
+    reject();
+    bytes[pattern] = 0;
+
+    // Oversized loops and truncated sample data are clamped, not rejected.
+    bytes[49] = 5;
+    auto clamped = load();
+    clamped.render(pcm.data(), pcm.size());
+    require(pcm[0] == 4 * 24 * 64, "MOD oversized loop not clamped");
+    bytes[49] = 4;
+    bytes.pop_back();
+    auto truncated = load();
+    truncated.render(pcm.data(), pcm.size());
+    require(truncated.playing() || truncated.positionMs() > 0, "truncated MOD sample rejected");
+
+    bytes[3] = 7;
+    bytes[4] = ' ';
+    require(load().title() == "MOD", "MOD title not sanitized");
+}
+
+void testModPatternJumpPrecedence() {
+    using ql32::music::ModSource;
+    constexpr std::size_t firstPattern = ModSource::HeaderBytes;
+    constexpr std::size_t secondPattern = firstPattern + 1024;
+    constexpr std::size_t sample = secondPattern + 1024;
+
+    for (const bool jumpLast : {false, true}) {
+        ModSource::File file(new std::uint8_t[sample + 8]{},
+                             [](std::uint8_t* data) { delete[] data; });
+        file[43] = 4;
+        file[45] = 64;
+        file[950] = 2;
+        file[953] = 1;
+        std::copy_n("M.K.", 4, file.get() + 1080);
+        std::fill_n(file.get() + sample, 8, 24);
+
+        const auto jump = firstPattern + (jumpLast ? 4 : 0);
+        const auto patternBreak = firstPattern + (jumpLast ? 0 : 4);
+        file[jump + 2] = 0x0b;
+        file[jump + 3] = 1;
+        file[patternBreak + 2] = 0x0d;
+        file[patternBreak + 3] = 8;
+        // Only row zero of order one starts a note.
+        file[secondPattern + 1] = 214;
+        file[secondPattern + 2] = 0x10;
+
+        ModSource source(std::move(file), sample + 8);
+        std::array<std::int16_t, 2647> pcm{};
+        source.render(pcm.data(), pcm.size());
+        const std::int16_t expected = jumpLast ? 24 * 64 : 0;
+        require(pcm.back() == expected, "MOD Bxx/Dxx precedence must follow channel order");
+    }
+}
+
+void testModTempoChange() {
+    using ql32::music::ModSource;
+    constexpr std::size_t pattern = ModSource::HeaderBytes;
+    constexpr std::size_t sample = pattern + 1024;
+    // At 22,050 Hz the old tick is 441 samples and a 32 BPM tick is 1,722.
+    constexpr std::size_t firstTick = 441;
+    constexpr std::size_t slowTick = 1722;
+
+    for (const unsigned speed : {1u, 6u}) {
+        ModSource::File file(new std::uint8_t[sample + 8]{},
+                             [](std::uint8_t* data) { delete[] data; });
+        file[43] = 4;
+        file[45] = 64;
+        file[49] = 4;
+        file[950] = 1;
+        std::copy_n("M.K.", 4, file.get() + 1080);
+        std::fill_n(file.get() + sample, 8, 24);
+        file[pattern + 2] = 0x0f; // F20 changes tempo after the first tick.
+        file[pattern + 3] = 32;
+        file[pattern + 6] = 0x0f; // Speed changes on the current row.
+        file[pattern + 7] = speed;
+        file[pattern + 17] = 214;
+        file[pattern + 18] = 0x1d; // Start a note, then end at the next order.
+
+        ModSource source(std::move(file), sample + 8);
+        const auto rowBoundary = firstTick + (speed - 1) * slowTick;
+        std::vector<std::int16_t> pcm(rowBoundary + speed * slowTick + 1);
+        source.render(pcm.data(), pcm.size());
+        require(pcm[rowBoundary - 1] == 0 && pcm[rowBoundary] == 24 * 64,
+                "MOD tempo change must take effect after the first tick");
+        require(pcm[pcm.size() - 2] == 24 * 64 && pcm.back() == 0 && !source.playing(),
+                "MOD tempo change must carry across a one-tick row");
+    }
+}
+
 void testSqtRejectsGarbage() {
     std::vector<std::uint8_t> junk(300);
     for (std::size_t i = 0; i < junk.size(); ++i) junk[i] = static_cast<std::uint8_t>(i * 37 + 11);
@@ -1282,6 +1501,7 @@ int main() {
         testAyUltrasonicTone();
         testAyEnvelopeRate();
         testMusicBasicCommands();
+        testMusicPlayContinuation();
         testMusicReadback();
         testDacFormatAndTone();
         testWaveforms();
@@ -1295,6 +1515,9 @@ int main() {
         testExampleSqtFiles();
         testVtxEnvelopeShapeKept();
         testSqtRejectsGarbage();
+        testModPlayback();
+        testModPatternJumpPrecedence();
+        testModTempoChange();
         testVtxLongAndRaggedStreams();
         testVtxStreamedCache();
         testYmStreamedCache();

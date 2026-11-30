@@ -11,3 +11,6 @@
 
 # Local Python environment
 .venv/
+
+# Local MOD qualification downloads
+/test-fixtures/mod/

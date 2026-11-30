@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Docs/tests: clarified that `FONT`/`GFONT` need `handle,style` and `GETFONT` needs `selector,handle` (so `FONT 5` and `GETFONT(KFontTiny)` are argument-count errors, not a `KFontTiny` bug); added a regression test.
+- Fixed: `DEBUGBAR ON` raised `expected expression` when used as a program statement (`ON` tokenizes as a keyword); it is now accepted like `DEBUGBAR OFF`. The REPL form was unaffected.
 - Added the built-in 4×8 Atari-small font as `KFontTiny` (handle 5). Handles returned by `LOADFONT` now start at 6.
 - Added a user-defined debug bar (QL/32-specific): `DEBUGBAR "%free %max %task/%tasks %uptime"` (supervisor shell). Keywords: `%free %max %blocks %min %task %tasks %uptime %clock %cpuload %diskaccess %music %late`; `%music` shows `MUS:n`, the number of the task owning the music stream; `%task` is the focused task number (follows alt-tab), `%cpuload` is the scheduler busy percentage. `DEBUGBAR DEFAULT` restores the standard layout. The layout is built by one portable formatter shared by all boards.
 
