@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ql32/program_store.hpp"
+#include <array>
 #include <deque>
 #include <iosfwd>
 #include <chrono>
@@ -190,6 +191,14 @@ private:
     void closeExecutionChannels() noexcept;
     bool channelIsOpen(runtime::ChannelId channel) const;
     std::unordered_map<std::string, Value> variables_;
+    // Direct-mapped cache from interned name to its global's map node (node
+    // addresses are stable). Cleared with variables_.
+    struct GlobalCacheEntry {
+        const void* id = nullptr;
+        const std::string* key = nullptr;
+        Value* value = nullptr;
+    };
+    std::array<GlobalCacheEntry, 64> globalCache_{};
     std::size_t output_column_ = 0;
     runtime::ChannelId default_output_channel_ = 1;
     std::string current_directory_;

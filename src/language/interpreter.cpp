@@ -6623,6 +6623,7 @@ void Interpreter::clear() {
     closeExecutionChannels();
     *uiSession_ = detail::UISessionState{};
     variables_.clear();
+    globalCache_ = {};
     buffers_.clear();
     output_column_ = 0;
     requestedPauseDurationMs_ = 0;

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- VM: cached global-variable lookup by interned name (internal, ADR-015); about 15% faster global-heavy loops, no behaviour change.
 - Tests: added the `cli_exec_statements` golden (host and Olimex) and an Olimex smoke-test report for `EXEC` and task messaging (`docs/test-results/olimex-exec-messaging-2026-11-30.md`).
 - Added task messaging (QL/32-specific, ADR-014): `MSGSEND id, text$`, `MSGRECV$()`, `MSGCOUNT()` and `MYTASK()`. Each task has a bounded non-blocking mailbox (16 messages of up to 255 characters).
 - Added restricted `EXEC statement$` (QL/32-specific, ADR-013): runs assignments, `PRINT` and command/procedure calls from a string (max 255 characters, no nesting, no control flow). Globals and the caller's locals are visible.
