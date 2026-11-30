@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added the built-in 4×8 Atari-small font as `KFontTiny` (handle 5). Handles returned by `LOADFONT` now start at 6.
+
 - Tests: added the `cli_array_views` golden (host and Olimex) and an Olimex smoke-test report for array views and the global lookup cache (`docs/test-results/olimex-views-cache-2026-11-30.md`).
 
 - Added one-dimensional array views (QL/32-specific, ADR-016): `proc a%(2 TO 5)` passes an aliased window of an array to a procedure or function; views can be forwarded and narrowed.

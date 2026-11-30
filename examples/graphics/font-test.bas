@@ -2,13 +2,14 @@ REM Print every printable ASCII character in each built-in font and style.
 REM Run from the same drive as ql32.inc. Metrics and progress go to serial.
 INCLUDE "ql32.inc"
 serial_probe = OPEN(2)
-DIM names$(3)
+DIM names$(4)
 names$(0) = "SMALL"
 names$(1) = "NORMAL"
 names$(2) = "LARGE"
 names$(3) = "TITLE"
+names$(4) = "TINY"
 
-FOR f = 0 TO 3
+FOR f = 0 TO 4
   handle = KFontSmall + f
   FOR style = 0 TO 3
     FONT handle,style

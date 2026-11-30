@@ -139,7 +139,7 @@ private:
     std::map<FontHandle, std::unique_ptr<BitmapFont>> loaded_;
     std::map<FontChannel, FontSelection> textSelections_;
     std::map<FontChannel, FontSelection> graphicsSelections_;
-    FontHandle nextHandle_ = 5;
+    FontHandle nextHandle_ = 6;
 };
 
 std::uint8_t nextAsciiCharacter(std::string_view text, std::size_t& offset) noexcept;

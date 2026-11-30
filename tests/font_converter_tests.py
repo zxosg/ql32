@@ -4,13 +4,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tools.convert_spleen_bdf import FONT_SIZES, GLYPH, HEADER, parse_bdf
+from tools.convert_spleen_bdf import FONTS, GLYPH, HEADER, parse_bdf
 
 
 def main() -> None:
     source_dir = ROOT / "tools" / "spleen-source"
-    for width, height in FONT_SIZES:
-        name = f"spleen-{width}x{height}"
+    for name, width, height in FONTS:
         encoded = parse_bdf(source_dir / f"{name}.bdf", width, height)
         (magic, version, header_size, max_advance, line_height, ascent,
          first, count, flags, reserved, index_offset, bitmap_offset,

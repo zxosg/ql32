@@ -1,7 +1,9 @@
 # Spleen Fonts
 
 These QFNT version 2 assets contain printable ASCII from Spleen at 5x8,
-6x12, 8x16, and 12x24. The upstream BDF fonts are from
+6x12, 8x16, and 12x24, plus the 4x8 `atari-small` font by Thomas A. Fine
+(Copyright 1999; free to copy, modify and distribute with the notice preserved,
+see the header of `tools/spleen-source/atari-small-4x8.bdf`). The upstream BDF fonts are from
 [fcambus/spleen](https://github.com/fcambus/spleen/tree/5116f8eac7f65da2cfa169626ec43b5d041665fe)
 and are preserved in `tools/spleen-source/`. They are distributed under
 BSD-2-Clause; see [Spleen-LICENSE.txt](Spleen-LICENSE.txt).

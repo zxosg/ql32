@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Convert printable-ASCII Spleen BDF strikes to indexed QFNT v2 assets."""
+"""Convert printable-ASCII Spleen and Atari-small BDF strikes to indexed QFNT v2 assets."""
 
 import argparse
 import struct
 from pathlib import Path
 
 
-FONT_SIZES = ((5, 8), (6, 12), (8, 16), (12, 24))
+FONTS = (("spleen-5x8", 5, 8), ("spleen-6x12", 6, 12), ("spleen-8x16", 8, 16),
+         ("spleen-12x24", 12, 24), ("atari-small-4x8", 4, 8))
 FIRST_CHARACTER = 32
 GLYPH_COUNT = 95
 HEADER = struct.Struct("<4sBBBBBBBBHIII")
@@ -120,8 +121,7 @@ def main() -> None:
     args.header.parent.mkdir(parents=True, exist_ok=True)
 
     generated = []
-    for width, height in FONT_SIZES:
-        name = f"spleen-{width}x{height}"
+    for name, width, height in FONTS:
         encoded = parse_bdf(args.bdf_dir / f"{name}.bdf", width, height)
         (args.output_dir / f"{name}.qfnt").write_bytes(encoded)
         declaration = [f"inline constexpr std::uint8_t {name.replace('-', '_')}[] = {{"]
