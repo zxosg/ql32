@@ -335,6 +335,11 @@ combinable flags: normal `0`, bold `1`, underline `2`. `UNLOADFONT handle`
 releases a loaded handle but not its file, and fails while a channel uses it.
 Channels may share a handle without reloading the font. `GETFONT(selector,
 handle)` returns metrics using the `KFontMetric*` selectors in `ql32.inc`.
+`FONT` and `GFONT` always take both a handle and a style, and `GETFONT` always takes
+both a selector and a handle; a missing argument is an `incorrect argument count`
+error. For example `FONT KFontTiny,0` or `FONT 5,0`, and
+`w = GETFONT(KFontMetricWidth,KFontTiny)`; `FONT 5` and `GETFONT(KFontTiny)` are
+invalid.
 Normal output fills paper cells; graphical text draws only glyph pixels.
 QFNT v2 preserves each BDF glyph’s bitmap bounds, signed offsets, and advance;
 it is limited to 8,192 bytes. Printable ASCII is supported and other characters

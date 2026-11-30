@@ -1279,6 +1279,26 @@ void testDefaultFontHandleResetsSelections() {
         "PRINT #1,\"default\"\nTEXT #1,0,16,\"default\"\n", output);
 }
 
+void testTinyFontBasicSyntax() {
+    auto presenter = std::make_shared<CapturingPresenter>();
+    auto graphics = std::make_shared<WindowedService>(24, 24, presenter);
+    ql32::Interpreter interpreter({}, {}, {}, graphics);
+    std::ostringstream output;
+    interpreter.execute(
+        "FONT 5,0\nGFONT 5,0\n"
+        "PRINT #0,GETFONT(0,5)\nPRINT #0,GETFONT(1,5)\n", output);
+    require(output.str() == "4\n8\n",
+            ("KFontTiny (5) is not selectable: got [" + output.str() + "]").c_str());
+    for (const char* source : {"FONT 5\n", "x = GETFONT(5)\n"}) {
+        bool rejected = false;
+        try { interpreter.execute(source, output); }
+        catch (const std::runtime_error& error) {
+            rejected = std::string(error.what()).find("argument count") != std::string::npos;
+        }
+        require(rejected, "FONT/GETFONT accepted a missing style or selector argument");
+    }
+}
+
 void testLoadFontIsBoundedAndChannelScoped() {
     auto storage = std::make_shared<BitmapFontStorage>(makeTestQfnt());
     auto presenter = std::make_shared<CapturingPresenter>();
@@ -3438,6 +3458,7 @@ int main() {
     testFontSelectionChangesNativeTextCellSize();
     testTextAndGraphicsFontStateAndStyles();
     testDefaultFontHandleResetsSelections();
+    testTinyFontBasicSyntax();
     testLoadFontIsBoundedAndChannelScoped();
     testGraphicsUpdateCommandDispatch();
     testBreakRestoresDefaultWindowsAndConsole();
