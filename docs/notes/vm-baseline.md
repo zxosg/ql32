@@ -52,6 +52,18 @@ Changes: one instruction fetch per step instead of two, a single local lookup in
 
 Remaining cost is spread out rather than concentrated: about 25–30 ns per instruction, with string-keyed hashing for globals and `FOR` state (`std::map`), `Value` copies through the variant, and per-step checks. The next meaningful gains need slot-indexed variables (including globals) and a cheaper `FOR` state, not further micro-tuning.
 
+### Second pass
+
+Fast paths for numeric `+ - *`, comparisons, scalar `Store` and copy-free `Load`; inner-`FOR` cleanup now walks only the tail of the ordered `forStates` map. Interleaved A/B on a loaded machine (best of 3, user seconds, 3,000,000 iterations):
+
+| Workload | Before | After | Change |
+| --- | --- | --- | --- |
+| global loop | 1.13 | 0.95 | -16% |
+| loop inside a procedure | 0.91 | 0.74 | -19% |
+| procedure calls | 5.82 | 4.75 | -18% |
+
+Absolute numbers are inflated by machine load; only the ratios are meaningful. Combined with the first pass the dispatch loop is about 25-30% faster than before this investigation. Remaining cost: string-hashed globals and per-call frame construction.
+
 ## Targets for items 7 and 8
 
 - Item 7: no hash lookups or per-local heap nodes on call; call cost at least halved in the procedure-calls workload; `RuntimeFrame` smaller than 320 B.

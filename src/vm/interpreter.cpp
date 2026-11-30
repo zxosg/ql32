@@ -949,6 +949,12 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                quantizeNumeric(*number, activeInstruction));
         else stack.emplace_back(std::move(std::get<std::string>(value)));
     };
+    auto pushStored = [&](const Value& value, bool preserveInteger) {
+        if (const auto* number = std::get_if<double>(&value))
+            stack.emplace_back(preserveInteger ? *number :
+                               quantizeNumeric(*number, activeInstruction));
+        else stack.emplace_back(std::get<std::string>(value));
+    };
     auto storeInputValue = [&](const std::string& name, const std::string& text,
                                const Instruction& at) {
         Value value;
@@ -1131,6 +1137,15 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             }
         }
         variables_[instruction.name] = value;
+    };
+    // forStates is ordered by loop id, so only the tail can hold inner loops.
+    auto eraseInnerLoops = [&](std::size_t loopId, bool inclusive) {
+        auto loop = inclusive ? forStates.lower_bound({loopId, 0})
+                              : forStates.upper_bound({loopId, static_cast<std::size_t>(-1)});
+        while (loop != forStates.end()) {
+            if (loop->second.callDepth == callFrames.size()) loop = forStates.erase(loop);
+            else ++loop;
+        }
     };
     auto rangeContains = [](const ForRange& range, double value) {
         if (range.single) return true;
@@ -4532,10 +4547,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 runtimeError(instruction, "numeric overflow");
             if (!range.single && rangeContains(range, next)) {
                 assignLoopValue(instruction, next);
-                for (auto loop = forStates.begin(); loop != forStates.end();) {
-                    if (loop->second.callDepth == callFrames.size() && loop->first.first > instruction.loopId()) loop = forStates.erase(loop);
-                    else ++loop;
-                }
+                eraseInnerLoops(instruction.loopId(), false);
                 pc = instruction.target;
                 break;
             }
@@ -4553,27 +4565,18 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 break;
             }
             assignLoopValue(instruction, state.ranges[state.item].start);
-            for (auto loop = forStates.begin(); loop != forStates.end();) {
-                if (loop->second.callDepth == callFrames.size() && loop->first.first > instruction.loopId()) loop = forStates.erase(loop);
-                else ++loop;
-            }
+            eraseInnerLoops(instruction.loopId(), false);
             pc = instruction.target;
             break;
         }
         case Op::LoopNext:
             selectStates.resize((callFrames.empty() ? 0 : callFrames.back().selectBase) + instruction.rank);
-            for (auto loop = forStates.begin(); loop != forStates.end();) {
-                if (loop->second.callDepth == callFrames.size() && loop->first.first > instruction.loopId()) loop = forStates.erase(loop);
-                else ++loop;
-            }
+            eraseInnerLoops(instruction.loopId(), false);
             pc = instruction.target;
             break;
         case Op::ExitLoop:
             selectStates.resize((callFrames.empty() ? 0 : callFrames.back().selectBase) + instruction.rank);
-            for (auto loop = forStates.begin(); loop != forStates.end();) {
-                if (loop->second.callDepth == callFrames.size() && loop->first.first >= instruction.loopId()) loop = forStates.erase(loop);
-                else ++loop;
-            }
+            eraseInnerLoops(instruction.loopId(), true);
             pc = instruction.target;
             break;
         case Op::JumpIfFalse:
@@ -4597,8 +4600,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 if (frame->dynamicEvaluation) continue;
                 const auto local = frame->locals.find(instruction.name);
                 if (local != frame->locals.end()) {
-                    pushValue(local->second,
-                              !instruction.name.empty() && instruction.name.back() == '%');
+                    pushStored(local->second,
+                               !instruction.name.empty() && instruction.name.back() == '%');
                     foundLocal = true;
                 }
                 break;
@@ -4606,8 +4609,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             if (foundLocal) break;
             const auto found = variables_.find(instruction.name);
             if (found != variables_.end()) {
-                pushValue(found->second,
-                          !instruction.name.empty() && instruction.name.back() == '%');
+                pushStored(found->second,
+                           !instruction.name.empty() && instruction.name.back() == '%');
             } else if (!instruction.name.empty() && instruction.name.back() == '$') {
                 stack.emplace_back(std::string{});
             } else {
@@ -4616,6 +4619,21 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             break;
         }
         case Op::Store: {
+            if (!stack.empty() && std::holds_alternative<double>(stack.back()) &&
+                !instruction.name.empty() && instruction.name.back() != '$' &&
+                instruction.name.back() != '%') {
+                const double number = std::get<double>(stack.back());
+                stack.pop_back();
+                if (!callFrames.empty()) {
+                    const auto local = callFrames.back().locals.find(instruction.name);
+                    if (local != callFrames.back().locals.end()) {
+                        local->second = number;
+                        break;
+                    }
+                }
+                variables_[instruction.name] = number;
+                break;
+            }
             Value value = pop();
             if (!instruction.name.empty() && instruction.name.back() == '$') {
                 if (!std::holds_alternative<std::string>(value))
@@ -4685,6 +4703,20 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         }
         case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide:
         case Op::IntegerDivide: case Op::Modulo: case Op::Power: {
+            if (!singlePrecision && stack.size() >= 2 &&
+                (instruction.op == Op::Add || instruction.op == Op::Subtract ||
+                 instruction.op == Op::Multiply)) {
+                const auto* right = std::get_if<double>(&stack.back());
+                const auto* left = std::get_if<double>(&stack[stack.size() - 2]);
+                if (left && right) {
+                    const double result = instruction.op == Op::Add ? *left + *right :
+                        instruction.op == Op::Subtract ? *left - *right : *left * *right;
+                    if (!std::isfinite(result)) runtimeError(instruction, "numeric overflow");
+                    stack.pop_back();
+                    stack.back() = result;
+                    break;
+                }
+            }
             Value right = pop();
             Value left = pop();
             if (instruction.op == Op::Add &&
@@ -4746,6 +4778,24 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         }
         case Op::Equal: case Op::NotEqual: case Op::Less: case Op::LessEqual:
         case Op::Greater: case Op::GreaterEqual: {
+            if (stack.size() >= 2) {
+                const auto* right = std::get_if<double>(&stack.back());
+                const auto* left = std::get_if<double>(&stack[stack.size() - 2]);
+                if (left && right) {
+                    bool fast = false;
+                    switch (instruction.op) {
+                    case Op::Equal: fast = *left == *right; break;
+                    case Op::NotEqual: fast = *left != *right; break;
+                    case Op::Less: fast = *left < *right; break;
+                    case Op::LessEqual: fast = *left <= *right; break;
+                    case Op::Greater: fast = *left > *right; break;
+                    default: fast = *left >= *right; break;
+                    }
+                    stack.pop_back();
+                    stack.back() = fast ? 1.0 : 0.0;
+                    break;
+                }
+            }
             const Value right = pop();
             const Value left = pop();
             bool result = false;
