@@ -5347,7 +5347,7 @@ std::optional<runtime::DebugSnapshot> Interpreter::debugInspect() const {
         result.frames.push_back(std::move(view));
     }
     for (const auto& [name, array] : state.arrays)
-        result.arrays.emplace_back(name, array.lengths);
+        if (name.empty() || name.front() != '#') result.arrays.emplace_back(name, array.lengths);
     for (const std::string& expression : debugWatches_) {
         runtime::DebugWatchInfo watch;
         watch.expression = expression;
