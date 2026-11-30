@@ -3743,6 +3743,7 @@ std::string expandIncludesRecursive(const std::string& source,
                                     runtime::StorageService* storage,
                                     const std::string& parent,
                                     std::vector<std::string>& activePaths,
+                                    std::vector<std::string>& includedPaths,
                                     std::size_t depth,
                                     std::size_t& expandedBytes) {
     constexpr std::size_t maxDepth = 16;
@@ -3765,6 +3766,11 @@ std::string expandIncludesRecursive(const std::string& source,
             if (std::find(activePaths.begin(), activePaths.end(), normalizedPath) !=
                 activePaths.end())
                 throw std::runtime_error("INCLUDE cycle detected at " + normalizedPath);
+            // Each file is expanded once per module (QL/32-specific, ADR-012).
+            if (std::find(includedPaths.begin(), includedPaths.end(), normalizedPath) !=
+                includedPaths.end())
+                continue;
+            includedPaths.push_back(normalizedPath);
             std::string contents;
             try {
                 contents = storage->readText(normalizedPath);
@@ -3775,7 +3781,7 @@ std::string expandIncludesRecursive(const std::string& source,
             const std::string includedParent = includeParentOf(normalizedPath);
             activePaths.push_back(normalizedPath);
             const std::string included = expandIncludesRecursive(contents, storage,
-                includedParent, activePaths, depth + 1, expandedBytes);
+                includedParent, activePaths, includedPaths, depth + 1, expandedBytes);
             activePaths.pop_back();
             expanded += included;
             continue;
@@ -4835,8 +4841,10 @@ std::string detail::expandIncludes(const std::string& source,
         activePaths.push_back(normalized);
         parent = includeParentOf(normalized);
     }
+    std::vector<std::string> includedPaths = activePaths;
     std::size_t expandedBytes = 0;
-    return expandIncludesRecursive(source, storage, parent, activePaths, 0, expandedBytes);
+    return expandIncludesRecursive(source, storage, parent, activePaths, includedPaths, 0,
+                                   expandedBytes);
 }
 
 void Interpreter::executeInteractive(const std::string& source, std::ostream& output) {
