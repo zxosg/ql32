@@ -3331,7 +3331,7 @@ private:
             }
             if (softCommandArguments(name.text) >= 0) {
                 std::size_t arguments = 1;
-                if (check(Kind::Identifier) && wordArgumentOf(name.text, peek().text)) {
+                if ((check(Kind::Identifier) || check(Kind::On)) && wordArgumentOf(name.text, peek().text)) {
                     const Token word = advance();
                     emit(Op::Push, word, uppercaseAscii(word.text));
                 } else {
