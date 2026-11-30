@@ -246,6 +246,13 @@ result with the normal `PRINT` number formatting. Both honor the active math
 precision option. These dynamic functions are QL/32-specific and do not claim
 Psion OPL compatibility.
 
+Task messaging is QL/32-specific (ADR-014). `MSGSEND taskId, message$` appends a
+message of at most 255 characters to an active task's mailbox of 16 messages;
+a full mailbox or inactive task is an error. `MSGRECV$()` removes the oldest
+message (`""` if none), `MSGCOUNT()` returns the queue length and `MYTASK()`
+the caller's task ID. None of these block, so only the calling session is ever
+affected; sessions share no variables.
+
 `EXEC statement$` runs a restricted statement list at runtime (QL/32-specific,
 ADR-013). Statements are separated by `:` and limited to assignments, `PRINT`
 and command or procedure calls; control flow, `INPUT`, `KILL`, declarations

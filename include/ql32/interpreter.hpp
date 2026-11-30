@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ql32/program_store.hpp"
+#include <deque>
 #include <iosfwd>
 #include <chrono>
 #include <cstddef>
@@ -96,6 +97,14 @@ public:
     // Keeps channels opened by programs in a long-lived interactive session
     // until explicitly closed or until the session itself ends.
     void setTaskArgument(std::string argument) { taskArgument_ = std::move(argument); }
+    // Task mailbox (MSGSEND/MSGRECV$): bounded, owned by the receiving session.
+    static constexpr std::size_t MaximumMessages = 16;
+    static constexpr std::size_t MaximumMessageLength = 255;
+    bool postMessage(std::string text) {
+        if (mailbox_.size() >= MaximumMessages) return false;
+        mailbox_.push_back(std::move(text));
+        return true;
+    }
     void setPersistentSessionResources(bool persistent) noexcept {
         persistentSessionResources_ = persistent;
     }
@@ -226,6 +235,7 @@ private:
     bool interactiveCommandExecution_ = false;
     bool persistentSessionResources_ = false;
     std::string taskArgument_;
+    std::deque<std::string> mailbox_;
     ProgramStore program_;
     struct ProgramSpill {
         std::string path;

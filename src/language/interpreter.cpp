@@ -219,7 +219,7 @@ constexpr std::string_view builtinCommands[] = {
     "FLASH", "PLOT", "LINE", "RECT", "CIRCLE", "TEXT", "GCOPY",
     "FONT", "GFONT", "UNLOADFONT",
     "CLS", "ROTATE", "WINDOW",
-    "CLOSEWINDOW", "GUPDATE", "MODE", "TILE", "KILL", "EXEC", "TASKVIEW", "BLIT", "BLITRECT", "UNLOADIMAGE", "SAVEIMAGE", "SAVESCREEN", "SETPIXEL",
+    "CLOSEWINDOW", "GUPDATE", "MODE", "TILE", "KILL", "EXEC", "MSGSEND", "TASKVIEW", "BLIT", "BLITRECT", "UNLOADIMAGE", "SAVEIMAGE", "SAVESCREEN", "SETPIXEL",
     "OUT", "POKE", "POKE_W", "POKE_L",
     "DEALLOC", "XFER", "PAUSE", "RANDOMIZE", "MUSIC", "BEEP", "VOLUME"
 };
@@ -238,6 +238,7 @@ constexpr std::string_view builtinFunctions[] = {
     "NEWIMAGE", "NEWMASK", "GGRAB", "GPIXEL", "IMAGEPIXEL", "IMAGEWIDTH", "IMAGEHEIGHT",
     "MASKFROM", "LOADMASK", "CLONEIMAGE",
     "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER", "BRIGHTNESS", "ARG$",
+    "MSGRECV$", "MSGCOUNT", "MYTASK",
     "ABS", "SGN", "FILETYPE", "FSIZE", "FILENAME$", "FILEDIR$", "FILEEXT$", "FILEBASE$",
     "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$"
 };
@@ -489,6 +490,7 @@ bool isBuiltinName(const std::string& name) {
 
 std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "KILL" || instruction.name == "EXEC") return {1, false};
+    if (instruction.name == "MSGSEND") return {2, false};
     if (instruction.name == "TASKVIEW") return {5, false};
     if (instruction.name == "TASK") return {1, instruction.expectsValue};
     if (instruction.name == "TASKRESULT") return {2, true};
@@ -531,6 +533,7 @@ std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "MIN" || instruction.name == "MAX") return {2, true};
     if (instruction.name == "CLAMP") return {3, true};
     if (instruction.name == "TICKS" || instruction.name == "TIMER" || instruction.name == "ARG$" ||
+        instruction.name == "MSGRECV$" || instruction.name == "MSGCOUNT" || instruction.name == "MYTASK" ||
         (instruction.name == "BRIGHTNESS" && instruction.expectsValue) ||
         instruction.name.str().rfind("MUSIC.", 0) == 0) return {0, true};
     if (instruction.name == "RANDOMIZE") return {1, false};
@@ -919,7 +922,7 @@ private:
         if (isBuiltinFunctionName(upper) &&
             (peek() == '(' ||
              (upper != "TICKS" && upper != "TIMER" && upper != "MIN" && upper != "MAX" &&
-              upper != "CLAMP" && upper != "INSTR" && upper != "BRIGHTNESS" && upper != "ARG$" &&
+              upper != "CLAMP" && upper != "INSTR" && upper != "BRIGHTNESS" && upper != "ARG$" && upper != "MSGCOUNT" && upper != "MYTASK" &&
               upper != "ABS" && upper != "SGN" && upper != "FILETYPE" && upper != "FSIZE" && upper != "FILENAME$" &&
               upper != "FILEDIR$" && upper != "FILEEXT$" && upper != "FILEBASE$")))
             return Token(Kind::BuiltinFunction, keep(upper), line_, column);

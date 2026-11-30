@@ -2125,6 +2125,25 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     pc = start;
                     break;
                 }
+                if (instruction.name == "MSGSEND") {
+                    if (!taskControl_)
+                        throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
+                                                    "task supervisor unavailable");
+                    const auto* numericId = std::get_if<double>(&arguments[0]);
+                    const auto* text = std::get_if<std::string>(&arguments[1]);
+                    if (!numericId || !std::isfinite(*numericId) ||
+                        std::trunc(*numericId) != *numericId || *numericId < 1 ||
+                        *numericId >= std::ldexp(1.0, 64))
+                        runtimeError(instruction, "MSGSEND requires a positive task ID");
+                    if (!text) runtimeError(instruction, "MSGSEND requires a string message");
+                    if (text->size() > MaximumMessageLength)
+                        runtimeError(instruction, "message is longer than 255 characters");
+                    if (!taskControl_->sendMessage(static_cast<runtime::TaskId>(*numericId), *text))
+                        throw runtime::Error(runtime::ErrorCode::InvalidTaskId,
+                                             "task is not active or its mailbox is full");
+                    setErrorContext(runtime::ErrorCode::None);
+                    break;
+                }
                 if (instruction.name == "KILL") {
                     if (!taskControl_)
                         throw runtime::ServiceError(runtime::ServiceErrorCode::Unavailable,
@@ -2446,6 +2465,23 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 }
                 if (instruction.name == "ARG$") {
                     pushValue(taskArgument_);
+                    break;
+                }
+                if (instruction.name == "MYTASK") {
+                    pushValue(static_cast<double>(task_id_));
+                    break;
+                }
+                if (instruction.name == "MSGCOUNT") {
+                    pushValue(static_cast<double>(mailbox_.size()));
+                    break;
+                }
+                if (instruction.name == "MSGRECV$") {
+                    std::string text;
+                    if (!mailbox_.empty()) {
+                        text = std::move(mailbox_.front());
+                        mailbox_.pop_front();
+                    }
+                    pushValue(std::move(text));
                     break;
                 }
                 if (instruction.name == "TICKS" || instruction.name == "TIMER") {

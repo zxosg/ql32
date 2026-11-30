@@ -49,6 +49,10 @@ public:
         return id;
     }
 
+    bool sendMessage(runtime::TaskId id, std::string text) override {
+        return scheduler_.sendMessage(id, std::move(text));
+    }
+
     bool killTask(runtime::TaskId id) override {
         return scheduler_.kill(id);
     }
@@ -1156,6 +1160,16 @@ void SessionScheduler::setTaskArgument(TaskId id, std::string argument) {
     for (auto& current : tasks_)
         if (current->id == id && current->interpreter)
             current->interpreter->setTaskArgument(std::move(argument));
+}
+
+bool SessionScheduler::sendMessage(TaskId id, std::string text) {
+    for (auto& current : tasks_)
+        if (current->id == id && current->interpreter &&
+            current->status != TaskStatus::Completed &&
+            current->status != TaskStatus::Failed &&
+            current->status != TaskStatus::Cancelled)
+            return current->interpreter->postMessage(std::move(text));
+    return false;
 }
 
 bool SessionScheduler::setPrivileged(TaskId id) {
