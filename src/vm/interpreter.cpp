@@ -133,6 +133,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
                 invalid(instruction, "call argument metadata is inconsistent");
             break;
         case Op::DimArray:
+        case Op::LocalArray:
         case Op::ArrayGet:
         case Op::ArraySet:
             if (instruction.rank == 0) invalid(instruction, "array rank must be positive");
@@ -345,6 +346,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
             consumed = instruction.expectsValue ? 1 : 0;
             break;
         case Op::DimArray:
+        case Op::LocalArray:
             consumed = instruction.rank;
             break;
         case Op::ArrayGet:
@@ -628,7 +630,7 @@ const char* opcodeName(Op op) {
     case Op::ForInit: return "FOR_INIT"; case Op::ForNext: return "FOR_NEXT";
     case Op::LoopNext: return "LOOP_NEXT"; case Op::ExitLoop: return "EXIT_LOOP";
     case Op::Call: return "CALL"; case Op::Return: return "RETURN";
-    case Op::FunctionEnd: return "FUNCTION_END"; case Op::DimArray: return "DIM_ARRAY";
+    case Op::FunctionEnd: return "FUNCTION_END"; case Op::DimArray: return "DIM_ARRAY"; case Op::LocalArray: return "LOCAL_ARRAY";
     case Op::ArrayGet: return "ARRAY_GET"; case Op::ArraySet: return "ARRAY_SET";
     case Op::StringSliceSet: return "STRING_SLICE_SET";
     case Op::StringSlice: return "STRING_SLICE"; case Op::PushArrayRef: return "PUSH_ARRAY_REF";
@@ -851,6 +853,8 @@ ExecutionStatus Interpreter::runExecution(std::ostream& output,
         }
         const auto saved = state.traps->records[--state.traps->count];
         state.stack.resize(saved.stackDepth);
+        for (std::size_t f = saved.callDepth; f < state.callFrames.size(); ++f)
+            for (const std::string& key : state.callFrames[f].localArrays) state.arrays.erase(key);
         state.callFrames.resize(saved.callDepth);
         state.selectStates.resize(saved.selectDepth);
         for (auto it = state.forStates.begin(); it != state.forStates.end();) {
@@ -4241,6 +4245,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 if (binding.frame != static_cast<std::size_t>(-1)) callFrames[binding.frame].locals[binding.variable] = std::move(value);
                 else variables_[binding.variable] = std::move(value);
             }
+            for (const std::string& key : frame.localArrays) arrays.erase(key);
             callFrames.pop_back();
             if (dynamicEvaluation && !dataRead)
                 code.truncateInstructions(dynamicCodeStart);
@@ -4256,7 +4261,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         }
         case Op::FunctionEnd:
             runtimeError(instruction, "function did not return a value");
-        case Op::DimArray: {
+        case Op::DimArray:
+        case Op::LocalArray: {
             std::vector<std::size_t> lengths(instruction.rank);
             std::size_t elements = 1;
             for (std::size_t i = instruction.rank; i-- > 0;) {
@@ -4288,6 +4294,14 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 array.strings.resize(elements);
             } else {
                 array.numbers.resize(elements, 0.0);
+            }
+            if (instruction.op == Op::LocalArray) {
+                if (callFrames.empty()) runtimeError(instruction, "LOCAL array outside a definition");
+                std::string key = "#" + std::to_string(callFrames.size()) + ":" + instruction.name.str();
+                arrays[key] = std::move(array);
+                callFrames.back().localArrays.push_back(key);
+                callFrames.back().arrayAliases[instruction.name.str()] = std::move(key);
+                break;
             }
             arrays[instruction.name] = std::move(array);
             break;

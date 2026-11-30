@@ -40,6 +40,7 @@ struct RuntimeFrame {
     std::unordered_map<std::string, Value> locals;
     std::unordered_map<std::string, std::string> arrayAliases;
     std::vector<RefBinding> refBindings;
+    std::vector<std::string> localArrays;
 };
 struct ArrayReference { std::string name; };
 struct VariableReference { std::string name; };

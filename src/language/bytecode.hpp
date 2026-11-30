@@ -41,7 +41,9 @@ enum class Op : std::uint8_t {
     // `s$(a TO b) = value`: replaces the slice of the string below the value.
     StringSliceSet,
     // `a$ & b$`: string concatenation; both operands must be strings.
-    Concat
+    Concat,
+    // `LOCal a(n)`: allocates an invocation-local array and aliases it in the new frame.
+    LocalArray
 };
 
 struct ForItemSpec {

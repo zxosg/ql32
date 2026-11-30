@@ -1488,6 +1488,68 @@ void testAmpersandConcatenation() {
     }
 }
 
+void testLocalArrays() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "DEFine FuNction fact(n)\n"
+        "  LOCal memo(1)\n"
+        "  memo(0) = n\n"
+        "  IF n <= 1 THEN RETurn 1\n"
+        "  memo(1) = fact(n - 1)\n"
+        "  RETurn memo(0) * memo(1)\n"
+        "END DEFine fact\n"
+        "DEFine PROCedure fill(v, n)\n"
+        "  FOR i = 0 TO n\n"
+        "    v(i) = i * i\n"
+        "  END FOR i\n"
+        "END DEFine fill\n"
+        "DEFine FuNction sumsq(n)\n"
+        "  LOCal t(n), m%(1, 1), s$(2)\n"
+        "  LOCal total\n"
+        "  fill t, n\n"
+        "  m%(1, 1) = 7: s$(2) = \"hi\"\n"
+        "  FOR i = 0 TO n\n"
+        "    total = total + t(i)\n"
+        "  END FOR i\n"
+        "  PRINT s$(2); m%(1, 1);\n"
+        "  RETurn total\n"
+        "END DEFine sumsq\n"
+        "DIM t(2)\n"
+        "t(0) = 99\n"
+        "PRINT fact(5)\n"
+        "PRINT \" \"; sumsq(4)\n"
+        "PRINT t(0)\n", output);
+    require(output.str() == "120\n hi730\n99\n", "local arrays produced wrong results");
+
+    ql32::Interpreter trapped;
+    std::ostringstream trappedOutput;
+    trapped.execute(
+        "DEFine PROCedure boom\n"
+        "  LOCal z(3)\n"
+        "  z(9) = 1\n"
+        "END DEFine boom\n"
+        "TRAP boom\n"
+        "PRINT ERR <> 0\n"
+        "DIM z(1)\n"
+        "z(1) = 5\n"
+        "PRINT z(1)\n", trappedOutput);
+    require(trappedOutput.str() == "1\n5\n", "local array leaked or shadowed after a trapped error");
+
+    for (const char* source : {
+             "DEFine PROCedure p\n  LOCal a(2), a\nEND DEFine p\n",
+             "DEFine PROCedure p\n  LOCal a(2)\n  a(1, 1) = 1\nEND DEFine p\np\n",
+             "DEFine PROCedure p\n  LOCal a(2)\n  a(3) = 1\nEND DEFine p\np\n",
+             "DEFine PROCedure p\n  LOCal a(-1)\nEND DEFine p\np\n",
+             "DEFine PROCedure p\n  LOCal a(2)\nEND DEFine p\np\nPRINT a(0)\n"}) {
+        ql32::Interpreter bad;
+        bool rejected = false;
+        try { std::ostringstream ignored; bad.execute(source, ignored); }
+        catch (const std::exception&) { rejected = true; }
+        require(rejected, "invalid local array use was accepted");
+    }
+}
+
 void testShortCircuitLogic() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -2214,6 +2276,7 @@ int main() {
         testReferenceParameters();
         testStringSliceAssignment();
         testAmpersandConcatenation();
+        testLocalArrays();
         testShortCircuitLogic();
         testRandomNumberFunctions();
         testPauseDurationRoundsUpAndResumes();
