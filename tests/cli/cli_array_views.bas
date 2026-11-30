@@ -40,3 +40,6 @@ DEFine PROCedure two(p%, q%)
 END DEFine two
 two a%(0 TO 1), a%(2 TO 3)
 PRINT a%(0); "|"; a%(1); "|"; a%(2); "|"; a%(3)
+TRAP fill a%(0 TO 1), 1 / 0
+PRINT ERR
+PRINT sum(a%, 4)

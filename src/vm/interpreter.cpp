@@ -867,6 +867,8 @@ ExecutionStatus Interpreter::runExecution(std::ostream& output,
         }
         const auto saved = state.traps->records[--state.traps->count];
         state.stack.resize(saved.stackDepth);
+        state.viewArguments.erase(std::remove_if(state.viewArguments.begin(), state.viewArguments.end(),
+            [&](const auto& entry) { return entry.first >= saved.stackDepth; }), state.viewArguments.end());
         for (std::size_t f = saved.callDepth; f < state.callFrames.size(); ++f)
             for (const std::string& key : state.callFrames[f].localArrays) state.arrays.erase(key);
         state.callFrames.resize(saved.callDepth);
