@@ -898,6 +898,23 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
     auto& stack = state.stack;
     auto& forStates = state.forStates;
     auto& callFrames = state.callFrames;
+    // Global lookup by interned name; the key comparison guards against a
+    // pooled address being reused by another name after a program change.
+    const auto globalSlot = [this](const detail::SharedText& name, bool create) -> Value* {
+        const void* id = name.storageId();
+        if (!id) {
+            const auto found = create ? variables_.try_emplace(name.str()).first
+                                      : variables_.find(name.str());
+            return found == variables_.end() ? nullptr : &found->second;
+        }
+        auto& entry = globalCache_[(reinterpret_cast<std::uintptr_t>(id) >> 4) & 63];
+        if (entry.id == id && *entry.key == name.str()) return entry.value;
+        const auto found = create ? variables_.try_emplace(name.str()).first
+                                  : variables_.find(name.str());
+        if (found == variables_.end()) return nullptr;
+        entry = {id, &found->first, &found->second};
+        return &found->second;
+    };
     auto& arrays = state.arrays;
     auto& selectStates = state.selectStates;
     auto& pc = state.pc;
@@ -1143,7 +1160,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 return;
             }
         }
-        variables_[instruction.name] = value;
+        *globalSlot(instruction.name, true) = value;
     };
     // forStates is ordered by loop id, so only the tail can hold inner loops.
     auto eraseInnerLoops = [&](std::size_t loopId, bool inclusive) {
@@ -4628,8 +4645,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 if (local != callFrames.back().locals.end()) loopValue = &local->second;
             }
             if (!loopValue) {
-                const auto variable = variables_.find(instruction.name);
-                if (variable != variables_.end()) loopValue = &variable->second;
+                loopValue = globalSlot(instruction.name, false);
             }
             if (!loopValue) runtimeError(instruction, "missing FOR variable");
             const double current = numeric(*loopValue, instruction);
@@ -4704,9 +4720,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 break;
             }
             if (foundLocal) break;
-            const auto found = variables_.find(instruction.name);
-            if (found != variables_.end()) {
-                pushStored(found->second,
+            if (const Value* found = globalSlot(instruction.name, false)) {
+                pushStored(*found,
                            !instruction.name.empty() && instruction.name.back() == '%');
             } else if (!instruction.name.empty() && instruction.name.back() == '$') {
                 stack.emplace_back(std::string{});
@@ -4728,7 +4743,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                         break;
                     }
                 }
-                variables_[instruction.name] = number;
+                *globalSlot(instruction.name, true) = number;
                 break;
             }
             Value value = pop();
@@ -4755,7 +4770,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     break;
                 }
             }
-            variables_[instruction.name] = std::move(value);
+            *globalSlot(instruction.name, true) = std::move(value);
             break;
         }
         case Op::Negate: {

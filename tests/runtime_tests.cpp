@@ -1136,6 +1136,20 @@ void testValAndDynamicEvaluation() {
     }
 }
 
+void testManyGlobalsShareCacheSlots() {
+    std::string source;
+    for (int i = 0; i < 300; ++i) source += "g" + std::to_string(i) + " = " + std::to_string(i) + "\n";
+    source += "total = 0\nFOR r = 1 TO 3\n";
+    for (int i = 0; i < 300; ++i) source += "total = total + g" + std::to_string(i) + "\n";
+    source += "END FOR r\nPRINT total\n";
+    ql32::Interpreter interpreter;
+    for (int run = 0; run < 2; ++run) {
+        std::ostringstream output;
+        interpreter.execute(source, output);
+        require(output.str() == "134550\n", "global lookup cache returned a wrong variable");
+    }
+}
+
 void testExecStatements() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -2337,6 +2351,7 @@ int main() {
         testConditionalRepeat();
         testSuperBasicStringSlices();
         testValAndDynamicEvaluation();
+        testManyGlobalsShareCacheSlots();
         testExecStatements();
         testStringExtractionFunctions();
         testUnsignedBitFunctionsAndRadixLiterals();
