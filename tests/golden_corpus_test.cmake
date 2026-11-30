@@ -11,6 +11,7 @@ set(corpus
   "cli_array_by_reference|0"
   "cli_select_edges|0"
   "cli_language_slice|0"
+  "cli_roadmap_features|0"
   "cli_call_depth|1"
   "cli_array_bounds|1"
   "cli_div_overflow|1"
