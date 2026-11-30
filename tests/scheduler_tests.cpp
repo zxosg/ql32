@@ -1275,6 +1275,23 @@ void testSupervisorCanToggleDebugBar() {
             "DEBUGBAR OFF did not disable the overlay");
 }
 
+void testDebugBarOnAsProgramStatement() {
+    auto graphics = std::make_shared<ql32::graphics::WindowedService>(
+        320, 240, nullptr);
+    ql32::vm::Services services;
+    services.graphics = graphics;
+    ql32::vm::SessionScheduler scheduler(std::move(services), 16);
+    std::ostringstream output;
+    const auto id = scheduler.launch("DEBUGBAR OFF\nDEBUGBAR ON\n", output);
+    require(scheduler.setPrivileged(id), "program privilege");
+    for (int i = 0; i < 200 && scheduler.tick(); ++i) {}
+    const auto state = scheduler.task(id);
+    require(state && state->status == ql32::vm::TaskStatus::Completed && state->error.empty(),
+            "DEBUGBAR ON failed as a program statement");
+    require(graphics->debugOverlayEnabled(),
+            "DEBUGBAR ON program statement did not enable the overlay");
+}
+
 void testDebugBarFormat() {
     using namespace ql32::runtime::debugbar;
     Format format;
@@ -2414,6 +2431,7 @@ int main() {
     testSupervisorWindowModeTilesTasksAndRestoresSharedDisplay();
     testSincosWorkerTaskViewOffsetBounce();
     testSupervisorCanToggleDebugBar();
+    testDebugBarOnAsProgramStatement();
     testDebugBarFormat();
     testSupervisorSetsDebugBarFormat();
     testTaskDisplayName();
