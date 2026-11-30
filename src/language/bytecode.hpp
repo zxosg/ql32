@@ -30,7 +30,10 @@ enum class Op : std::uint8_t {
     ForInit, ForNext, LoopNext, ExitLoop, Call, Return, FunctionEnd,
     DimArray, ArrayGet, ArraySet, StringSlice, PushArrayRef, SelectBegin, SelectMatch, SelectRemainder, SelectEnd,
     Pause, Beep, Volume, MusicPlay, MusicWav, MusicTest, MusicStop, MusicPause, MusicResume, MusicStatus,
-    ChannelMirror, ChannelMirrorDelete, ChannelMirrorList, TrapBegin, TrapEnd, Raise
+    ChannelMirror, ChannelMirrorDelete, ChannelMirrorList, TrapBegin, TrapEnd, Raise,
+    // Short-circuit AND/OR: pop the left operand; when it decides the result,
+    // push 0/1 and jump. Truth normalizes the right operand to 0/1.
+    AndJump, OrJump, Truth
 };
 
 struct ForItemSpec {

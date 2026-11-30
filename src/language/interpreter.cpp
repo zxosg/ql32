@@ -3138,15 +3138,25 @@ private:
     void logicalOr() {
         logicalAnd();
         while (match(Kind::Or) || match(Kind::Xor)) {
-            const Token op = previous(); logicalAnd();
-            emit(op.kind == Kind::Or ? Op::Or : Op::Xor, op);
+            const Token op = previous();
+            if (op.kind == Kind::Or) shortCircuit(Op::OrJump, op, &Compiler::logicalAnd);
+            else { logicalAnd(); emit(Op::Xor, op); }
         }
     }
     void logicalAnd() {
         logicalNot();
         while (match(Kind::And)) {
-            const Token op = previous(); logicalNot(); emit(Op::And, op);
+            const Token op = previous();
+            shortCircuit(Op::AndJump, op, &Compiler::logicalNot);
         }
+    }
+    // The right operand runs only when the left one does not decide the result.
+    void shortCircuit(Op jumpOp, const Token& op, void (Compiler::*right)()) {
+        const std::size_t jump = code_.size();
+        emit(jumpOp, op);
+        (this->*right)();
+        emit(Op::Truth, op);
+        code_[jump].target = code_.size();
     }
     void logicalNot() {
         if (match(Kind::Not)) { const Token op = previous(); logicalNot(); emit(Op::Not, op); }

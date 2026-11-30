@@ -33,6 +33,9 @@ void testBreakStepEvalAndContinue() {
     auto evaluated = scheduler.debugEvaluate(task, "value + 3 * 2");
     require(evaluated && std::get<double>(*evaluated) == 10,
             "read-only EVAL returned the wrong value");
+    evaluated = scheduler.debugEvaluate(task, "value < 0 AND 1 / 0 OR value > 3 AND value < 9");
+    require(evaluated && std::get<double>(*evaluated) == 1,
+            "read-only EVAL did not short-circuit AND/OR");
     require(scheduler.debugAddWatch(task, "value + 1"),
             "safe watch expression was rejected");
     snapshot = scheduler.debugInspect(task);

@@ -211,7 +211,7 @@ limits and board pin ownership.
 | `OPTION` | `OPTION KOptMathSingle\|KOptMathDouble\|KEspCpuFreq80\|KEspCpuFreq160\|KEspCpuFreq240` | Selects math precision per module or requests device-wide ESP32 CPU frequency. Include `ql32.inc`; options must precede executable code (definitions, e.g. from `INCLUDE`, may come first). | `OPTION KOptMathSingle` |
 | `DIV` | `integer DIV integer` | Floor quotient for integral Int32 operands. | `q% = 7 DIV 3` |
 | `MOD` | `integer MOD integer` | Remainder paired with floor `DIV`; divisor cannot be zero. | `r% = 7 MOD 3` |
-| `AND` | `number AND number` | Logical AND; returns `1` when both operands are nonzero. | `IF a% AND b% THEN PRINT "both"` |
+| `AND` | `number AND number` | Logical AND; returns `1` when both operands are nonzero. Short-circuit (QL/32-specific): the right operand is skipped when the left is zero. | `IF a% AND b% THEN PRINT "both"` |
 | `OR` | `number OR number` | Logical OR; returns `1` when either operand is nonzero. | `IF a% OR b% THEN PRINT "some"` |
 | `XOR` | `number XOR number` | Logical exclusive OR; returns `1` when exactly one operand is nonzero. | `PRINT 1 XOR 0` |
 | `NOT` | `NOT number` | Logical negation; returns `1` for zero and `0` otherwise. | `IF NOT ready% THEN PRINT "wait"` |
