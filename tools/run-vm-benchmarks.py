@@ -13,6 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKLOADS = [
     ("loops", ROOT / "benchmarks/loop.bas"),
     ("recursion", ROOT / "benchmarks/recursion.bas"),
+    ("procedure calls", ROOT / "benchmarks/procedure_calls.bas"),
     ("array fill", ROOT / "benchmarks/array_fill.bas"),
     ("string concat", ROOT / "benchmarks/string_concat.bas"),
     ("Mandelbrot", ROOT / "examples/mandelbrot.bas"),
