@@ -1150,6 +1150,48 @@ void testManyGlobalsShareCacheSlots() {
     }
 }
 
+void testArrayViews() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "DIM a%(9)\n"
+        "FOR i = 0 TO 9: a%(i) = i * 10: NEXT i\n"
+        "DEFine PROCedure fill(v%, n)\n"
+        "  FOR k = 0 TO n - 1: v%(k) = 100 + k: NEXT k\n"
+        "END DEFine fill\n"
+        "DEFine FuNction sum(v%, n)\n"
+        "  LOCal t, k\n"
+        "  FOR k = 0 TO n - 1: t = t + v%(k): NEXT k\n"
+        "  RETurn t\n"
+        "END DEFine sum\n"
+        "DEFine PROCedure inner(w%)\n"
+        "  w%(0) = -1\n"
+        "END DEFine inner\n"
+        "DEFine PROCedure outer(v%)\n"
+        "  inner v%(1 TO 2)\n"
+        "  v%(0) = v%(0) + 1\n"
+        "END DEFine outer\n"
+        "DIM b%(3)\n"
+        "DEFine PROCedure swapped(b%, a%)\n"
+        "  inner b%(1 TO 2)\n"
+        "END DEFine swapped\n"
+        "swapped a%, b%\n"
+        "PRINT a%(1); \"|\"; b%(1)\n"
+        "a%(1) = 10\n"
+        "fill a%(3 TO 5), 3\n"
+        "PRINT a%(2); \"|\"; a%(3); \"|\"; a%(5); \"|\"; a%(6)\n"
+        "PRINT sum(a%(1 TO 2), 2)\n"
+        "outer a%(7 TO 9)\n"
+        "PRINT a%(7); \"|\"; a%(8); \"|\"; a%(9)\n"
+        "TRAP fill a%(8 TO 12), 1\n"
+        "PRINT ERR\n"
+        "TRAP PRINT sum(a%(0 TO 1), 3)\n"
+        "PRINT ERR\n",
+        output);
+    require(output.str() == "-1|0\n20|100|102|60\n30\n71|-1|90\n5\n5\n",
+            "array view output is wrong");
+}
+
 void testExecStatements() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -2352,6 +2394,7 @@ int main() {
         testSuperBasicStringSlices();
         testValAndDynamicEvaluation();
         testManyGlobalsShareCacheSlots();
+        testArrayViews();
         testExecStatements();
         testStringExtractionFunctions();
         testUnsignedBitFunctionsAndRadixLiterals();

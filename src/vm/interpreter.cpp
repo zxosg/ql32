@@ -63,6 +63,7 @@ using detail::ForRange;
 using detail::ForState;
 using detail::RuntimeFrame;
 using detail::ArrayReference;
+using detail::ArrayView;
 using detail::VariableReference;
 using detail::RefBinding;
 using detail::StackEntry;
@@ -150,6 +151,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
             break;
         case Op::Push:
         case Op::PushArrayRef:
+        case Op::PushArrayView:
         case Op::PushVarRef:
         case Op::Load:
         case Op::StringSlice:
@@ -358,6 +360,10 @@ void verifyBytecode(const detail::InstructionSequence& code) {
             break;
         case Op::ArrayGet:
             consumed = instruction.rank;
+            produced = 1;
+            break;
+        case Op::PushArrayView:
+            consumed = 2;
             produced = 1;
             break;
         case Op::StringSlice:
@@ -641,6 +647,7 @@ const char* opcodeName(Op op) {
     case Op::ArrayGet: return "ARRAY_GET"; case Op::ArraySet: return "ARRAY_SET";
     case Op::StringSliceSet: return "STRING_SLICE_SET";
     case Op::StringSlice: return "STRING_SLICE"; case Op::PushArrayRef: return "PUSH_ARRAY_REF";
+    case Op::PushArrayView: return "PUSH_ARRAY_VIEW";
     case Op::SelectBegin: return "SELECT_BEGIN"; case Op::SelectMatch: return "SELECT_MATCH";
     case Op::SelectRemainder: return "SELECT_REMAINDER"; case Op::SelectEnd: return "SELECT_END";
     }
@@ -1063,10 +1070,13 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         }
 
         std::string actualName = target;
+        const ArrayView* view = nullptr;
         for (auto frame = callFrames.rbegin(); frame != callFrames.rend(); ++frame) {
             if (frame->dynamicEvaluation) continue;
             const auto alias = frame->arrayAliases.find(actualName);
             if (alias != frame->arrayAliases.end()) {
+                const auto window = frame->arrayViews.find(target);
+                if (window != frame->arrayViews.end()) view = &window->second;
                 actualName = alias->second;
                 break;
             }
@@ -1085,9 +1095,9 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 index > 2147483647.0)
                 runtimeError(at, "array index must be a nonnegative integer");
             const auto dimensionIndex = static_cast<std::size_t>(index);
-            if (dimensionIndex >= array.lengths[i])
+            if (dimensionIndex >= (view ? view->length : array.lengths[i]))
                 runtimeError(at, "array index out of bounds");
-            offset += dimensionIndex * stride;
+            offset += dimensionIndex * stride + (view ? view->offset : 0);
             stride *= array.lengths[i];
         }
         array.set(offset, std::move(value));
@@ -1131,6 +1141,16 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         if (state.printChannel == 0) return output_column_;
         if (state.printChannel == 1) return state.printChannelColumn;
         return state.routedColumns[state.printChannel];
+    };
+    auto resolveArrayView = [&](const std::string& name) -> const ArrayView* {
+        for (auto frame = callFrames.rbegin(); frame != callFrames.rend(); ++frame) {
+            if (frame->dynamicEvaluation) continue;
+            if (frame->arrayAliases.find(name) != frame->arrayAliases.end()) {
+                const auto window = frame->arrayViews.find(name);
+                return window == frame->arrayViews.end() ? nullptr : &window->second;
+            }
+        }
+        return nullptr;
     };
     auto resolveArrayName = [&](const Instruction& instruction) {
         std::string name = instruction.name;
@@ -1184,14 +1204,15 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 ", column " + std::to_string(instruction.column) +
                 ": incorrect array rank (expected " + std::to_string(instruction.rank) +
                 ", actual " + std::to_string(array.lengths.size()) + ")");
-        std::size_t offset = 0;
+        const ArrayView* view = resolveArrayView(instruction.name.str());
+        std::size_t offset = view ? view->offset : 0;
         std::size_t stride = 1;
         for (std::size_t i = instruction.rank; i-- > 0;) {
             const double index = numeric(pop(), instruction);
             if (std::trunc(index) != index || index < 0 || index > 2147483647.0)
                 runtimeError(instruction, "array index must be a nonnegative integer");
             const auto dimensionIndex = static_cast<std::size_t>(index);
-            if (dimensionIndex >= array.lengths[i])
+            if (dimensionIndex >= (view ? view->length : array.lengths[i]))
                 runtimeError(instruction, "array index out of bounds");
             offset += dimensionIndex * stride;
             stride *= array.lengths[i];
@@ -4301,15 +4322,25 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     else frame.locals[parameter] = 0.0;
                 } else if (const auto* array = std::get_if<ArrayReference>(&arguments[i])) {
                     std::string actualName = array->name;
-                    if (!callFrames.empty()) {
+                    ArrayView window = array->window;
+                    bool isView = array->view;
+                    if (!callFrames.empty() && !isView) {
                         const auto alias = callFrames.back().arrayAliases.find(actualName);
-                        if (alias != callFrames.back().arrayAliases.end()) actualName = alias->second;
+                        if (alias != callFrames.back().arrayAliases.end()) {
+                            const auto inherited = callFrames.back().arrayViews.find(actualName);
+                            if (inherited != callFrames.back().arrayViews.end()) {
+                                window = inherited->second;
+                                isView = true;
+                            }
+                            actualName = alias->second;
+                        }
                     }
                     if (arrays.find(actualName) == arrays.end())
                         runtimeError(instruction, "array argument is not dimensioned");
                     if ((!parameter.empty() && parameter.back() == '$') !=
                         (!actualName.empty() && actualName.back() == '$'))
                         runtimeError(instruction, "array argument type does not match parameter");
+                    if (isView) frame.arrayViews[parameter] = window;
                     frame.arrayAliases[parameter] = std::move(actualName);
                 } else if (const auto* reference = std::get_if<VariableReference>(&arguments[i])) {
                     RefBinding binding{parameter, reference->name, static_cast<std::size_t>(-1)};
@@ -4706,6 +4737,38 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                               : Value{instruction.literal()});
             break;
         case Op::PushArrayRef: stack.emplace_back(ArrayReference{instruction.name}); break;
+        case Op::PushArrayView: {
+            const double last = numeric(pop(), instruction);
+            const double first = numeric(pop(), instruction);
+            if (std::trunc(first) != first || std::trunc(last) != last || first < 0 || last < first ||
+                last > 2147483647.0)
+                runtimeError(instruction, "array view bounds must be integers with 0 <= start <= end");
+            std::string actualName = instruction.name.str();
+            const ArrayView* inherited = nullptr;
+            for (auto frame = callFrames.rbegin(); frame != callFrames.rend(); ++frame) {
+                if (frame->dynamicEvaluation) continue;
+                const auto alias = frame->arrayAliases.find(actualName);
+                if (alias == frame->arrayAliases.end()) continue;
+                const auto window = frame->arrayViews.find(actualName);
+                if (window != frame->arrayViews.end()) inherited = &window->second;
+                actualName = alias->second;
+                break;
+            }
+            const auto found = arrays.find(actualName);
+            if (found == arrays.end()) runtimeError(instruction, "array is not dimensioned");
+            if (found->second.lengths.size() != 1)
+                runtimeError(instruction, "array view requires a one-dimensional array");
+            const std::size_t baseOffset = inherited ? inherited->offset : 0;
+            const std::size_t baseLength = inherited ? inherited->length : found->second.lengths[0];
+            if (static_cast<std::size_t>(last) >= baseLength)
+                runtimeError(instruction, "array view out of bounds");
+            ArrayReference reference{std::move(actualName)};
+            reference.view = true;
+            reference.window = {baseOffset + static_cast<std::size_t>(first),
+                                static_cast<std::size_t>(last - first) + 1};
+            stack.emplace_back(std::move(reference));
+            break;
+        }
         case Op::PushVarRef: stack.emplace_back(VariableReference{instruction.name.str()}); break;
         case Op::Load: {
             bool foundLocal = false;
@@ -5511,7 +5574,11 @@ std::optional<runtime::DebugSnapshot> Interpreter::debugInspect() const {
         for (const auto& [name, value] : frame.locals) view.locals.emplace(name, value);
         for (const auto& [localName, arrayName] : frame.arrayAliases) {
             const auto array = state.arrays.find(arrayName);
-            if (array != state.arrays.end())
+            if (array == state.arrays.end()) continue;
+            const auto window = frame.arrayViews.find(localName);
+            if (window != frame.arrayViews.end())
+                view.arrays.emplace_back(localName, std::vector<std::size_t>{window->second.length});
+            else
                 view.arrays.emplace_back(localName, array->second.lengths);
         }
         if (frame.returnAddress > 0 && frame.returnAddress <= state.code.instructionCount()) {
@@ -5633,20 +5700,26 @@ std::optional<runtime::DebugValue> Interpreter::debugEvaluate(
         }
         case Op::ArrayGet: {
             std::string name = instruction.name;
+            const ArrayView* window = nullptr;
             for (auto frame = execution_->callFrames.rbegin();
                  frame != execution_->callFrames.rend(); ++frame) {
                 const auto alias = frame->arrayAliases.find(name);
-                if (alias != frame->arrayAliases.end()) { name = alias->second; break; }
+                if (alias != frame->arrayAliases.end()) {
+                    const auto found = frame->arrayViews.find(name);
+                    if (found != frame->arrayViews.end()) window = &found->second;
+                    name = alias->second;
+                    break;
+                }
             }
             const auto array = execution_->arrays.find(name);
             if (array == execution_->arrays.end())
                 throw std::runtime_error("array is not available in debug EVAL");
-            std::size_t offset = 0, stride = 1;
+            std::size_t offset = window ? window->offset : 0, stride = 1;
             std::vector<std::size_t> indexes(instruction.rank);
             for (std::size_t i = instruction.rank; i-- > 0;) {
                 const double index = number(popValue());
                 if (!std::isfinite(index) || std::trunc(index) != index || index < 0 ||
-                    index >= static_cast<double>(array->second.lengths.at(i)))
+                    index >= static_cast<double>(window ? window->length : array->second.lengths.at(i)))
                     throw std::runtime_error("debug EVAL array index out of bounds");
                 indexes[i] = static_cast<std::size_t>(index);
             }
