@@ -58,7 +58,8 @@ physical-board behavior has been verified. See the driver matrix below.
   part of the module.
 - `INCLUDE` expands BASIC source files before compilation. Relative paths follow
   the including file's drive and directory (`FFS:/main.bas` includes
-  `FFS:/x.bas`); `"SDC:/x.bas"` names a drive explicitly. Includes
+  `FFS:/x.bas`); `"SDC:/x.bas"` names a drive explicitly. A file included more than once
+  (directly or through other includes) is expanded only the first time. Includes
   and module declarations belong at the start of the source, before executable
   statements and definitions.
 - A program runs in a session. Variables, random state, channels, hardware

@@ -84,6 +84,11 @@ module and can be called like local definitions. QL/32-specific path rules
   not loaded) has no drive, so relative paths resolve on the platform's default
   storage drive. `CD` does not affect `INCLUDE`.
 
+Each file is expanded once per module: a second `INCLUDE` of the same
+normalized path (diamond or repeated includes) is skipped, so shared libraries and
+`ql32.inc` can be included by several files (QL/32-specific, ADR-012). A cycle is
+still an error.
+
 Expansion is recursive, rejects cycles, limits nesting to 16 files and
 expanded source to 64 KiB, and uses the platform storage service. A numbered
 program may place an `INCLUDE` directive on a line before its executable
