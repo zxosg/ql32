@@ -104,6 +104,8 @@ public:
     runtime::SessionId keyInputSession() const noexcept;
     bool focusNextTask();
     std::size_t focusedTaskNumber() const noexcept;
+    // Number of the task owning the music stream (as in focusedTaskNumber); 0 when none.
+    std::size_t musicTaskNumber() const noexcept;
     bool suspendTask(TaskId id) noexcept;
     bool resumeTask(TaskId id) noexcept;
     std::optional<bool> toggleTaskPaused(TaskId id) noexcept;

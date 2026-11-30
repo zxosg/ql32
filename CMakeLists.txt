@@ -41,6 +41,7 @@ add_library(ql32_portable
   src/runtime/directory.cpp
   src/runtime/channel_registry.cpp
   src/runtime/buffer.cpp
+  src/runtime/debugbar.cpp
   src/runtime/file_ops.cpp
   src/runtime/ui_service.cpp
   src/ui/graphic_presenter.cpp

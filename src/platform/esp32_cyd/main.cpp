@@ -133,6 +133,7 @@ bool serialSawCarriageReturn = false;
 bool replReadyMessageShown = false;
 bool replPromptShown = false;
 std::uint32_t lastDebugOverlayRefresh = 0;
+ql32::runtime::debugbar::CpuLoadMeter cpuLoadMeter;
 std::optional<ql32::graphics::HitTarget> capturedTouchTarget;
 std::optional<ql32::graphics::ChannelId> capturedTouchChannel;
 bool touchWasDown = false;
@@ -216,48 +217,31 @@ void refreshDebugOverlay() {
     if (static_cast<std::uint32_t>(now - lastDebugOverlayRefresh) < 1000) return;
     lastDebugOverlayRefresh = now;
 
-    const auto freeBytes = boardMemory.freeBytes();
     const auto heap = boardMemory.fragmentationInfo();
-    const std::size_t activeTasks = scheduler ? scheduler->activeTaskCount() : 0;
-    char clockText[16]{};
+    ql32::runtime::debugbar::Sample sample;
+    sample.freeBytes = boardMemory.freeBytes();
+    sample.largestBlockBytes = heap ? heap->largestFreeBlockBytes : 0;
+    sample.blockCount = heap ? heap->allocatedBlockCount : 0;
+    sample.minFreeBytes = boardMemory.minimumFreeBytes().value_or(0);
+    sample.focusedTaskNumber = scheduler ? scheduler->focusedTaskNumber() : 0;
+    sample.taskCount = scheduler ? scheduler->activeTaskCount() : 0;
+    sample.uptimeSeconds = now / 1000;
     const auto timestamp = boardClock.unixTimeSeconds();
     std::tm parts{};
     const std::time_t value = timestamp ? static_cast<std::time_t>(*timestamp) : 0;
-    if (timestamp && gmtime_r(&value, &parts)) {
-        std::snprintf(clockText, sizeof(clockText), "%02d:%02d:%02d",
-                      parts.tm_hour, parts.tm_min, parts.tm_sec);
-    } else {
-        // Unsynchronized wall clock: show uptime instead, marked with "UP".
-        const std::uint32_t seconds = now / 1000;
-        std::snprintf(clockText, sizeof(clockText), "UP %02u:%02u:%02u",
-                      static_cast<unsigned>((seconds / 3600) % 100),
-                      static_cast<unsigned>((seconds / 60) % 60),
-                      static_cast<unsigned>(seconds % 60));
-    }
-    const auto freeK = freeBytes / 1024;
-    const auto maxK = heap ? heap->largestFreeBlockBytes / 1024 : 0;
-    const auto minK = boardMemory.minimumFreeBytes().value_or(0) / 1024;
-    char io[24]{};
+    if (timestamp && gmtime_r(&value, &parts))
+        sample.secondsOfDay = static_cast<std::uint32_t>(
+            parts.tm_hour * 3600 + parts.tm_min * 60 + parts.tm_sec);
+    sample.musicTaskNumber = scheduler ? scheduler->musicTaskNumber() : 0;
+    sample.cpuLoadPercent = cpuLoadMeter.sample(micros());
     const auto disk = ql32::runtime::fileops::activity();
-    if (disk.activeJobs != 0) {
-        if (disk.total != 0)
-            std::snprintf(io, sizeof(io), " IO %u/%u",
-                          static_cast<unsigned>(disk.completed), static_cast<unsigned>(disk.total));
-        else
-            std::snprintf(io, sizeof(io), " IO %u", static_cast<unsigned>(disk.completed));
-    }
-    char late[24]{};
+    sample.diskActiveJobs = disk.activeJobs;
+    sample.diskCompleted = disk.completed;
+    sample.diskTotal = disk.total;
     const auto& music = ql32::platform::esp32::diagnostics();
-    const auto lateBlocks = music.musicLateBlocks.load() + music.musicWriteErrors.load();
-    if (lateBlocks != 0) std::snprintf(late, sizeof(late), " LATE:%u", static_cast<unsigned>(lateBlocks));
-    char line[120]{};
-    std::snprintf(line, sizeof(line), "FREE:%lluK MAX:%lluK BLK:%llu MIN:%lluK TASK:%u %s%s%s",
-        static_cast<unsigned long long>(freeK),
-        static_cast<unsigned long long>(maxK),
-        static_cast<unsigned long long>(heap ? heap->allocatedBlockCount : 0),
-        static_cast<unsigned long long>(minK),
-        static_cast<unsigned>(activeTasks), clockText, io, late);
-    graphics->setDebugOverlayText(line);
+    sample.lateBlocks = static_cast<unsigned>(
+        music.musicLateBlocks.load() + music.musicWriteErrors.load());
+    graphics->setDebugOverlayText(graphics->debugOverlayFormat().render(sample));
 }
 
 ql32::runtime::YModemSource screenCaptureSource() {
@@ -534,8 +518,10 @@ bool schedulerRanSlice = false;
 
 void advanceScheduler() {
     if (!scheduler) return;
+    const auto batchStart = static_cast<std::uint64_t>(micros());
     schedulerRanSlice = ql32::vm::tickBatch(*scheduler, kSchedulerBatchMicros,
         [] { return static_cast<std::uint64_t>(micros()); });
+    if (schedulerRanSlice) cpuLoadMeter.addBusy(static_cast<std::uint64_t>(micros()) - batchStart);
     refreshDebugOverlay();
     if (uiPresenter) uiPresenter->refresh();
 

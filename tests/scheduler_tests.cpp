@@ -1,6 +1,7 @@
 #include "ql32/version.hpp"
 #include "ql32/vm/scheduler.hpp"
 #include "ql32/vm/tick_batch.hpp"
+#include "ql32/runtime/debugbar.hpp"
 #include "ql32/ui/service.hpp"
 #include "ql32/graphics/windowed_service.hpp"
 
@@ -1274,6 +1275,64 @@ void testSupervisorCanToggleDebugBar() {
             "DEBUGBAR OFF did not disable the overlay");
 }
 
+void testDebugBarFormat() {
+    using namespace ql32::runtime::debugbar;
+    Format format;
+    std::string error;
+    require(Format::parse("%free %MAX %task/%tasks %uptime %clock 100%% %cpuload|%diskaccess|%blocks",
+                          format, error), "valid debugbar format rejected");
+    Sample sample;
+    sample.freeBytes = 123 * 1024;
+    sample.largestBlockBytes = 45 * 1024;
+    sample.focusedTaskNumber = 2;
+    sample.taskCount = 4;
+    sample.uptimeSeconds = 3723;
+    sample.cpuLoadPercent = 37;
+    sample.blockCount = 9;
+    require(format.render(sample) == "123K 45K 2/4 01:02:03 --:--:-- 100% 37%||9",
+            "debugbar render");
+    sample.secondsOfDay = 12 * 3600 + 20 * 60 + 10;
+    sample.diskActiveJobs = 1;
+    sample.diskCompleted = 3;
+    sample.diskTotal = 9;
+    require(format.render(sample).find("12:20:10") != std::string::npos &&
+            format.render(sample).find("|IO 3/9|") != std::string::npos,
+            "debugbar clock/disk render");
+    Format music;
+    require(Format::parse("[%music]", music, error) && music.render(sample) == "[]",
+            "idle music flag");
+    sample.musicTaskNumber = 2;
+    require(music.render(sample) == "[MUS:2]", "music owner flag");
+    require(!Format::parse("%free %bogus", format, error) &&
+            error.find("%bogus") != std::string::npos, "unknown keyword accepted");
+    require(!Format::parse(std::string(97, 'x'), format, error), "overlong format accepted");
+
+    CpuLoadMeter meter;
+    meter.sample(0);
+    meter.addBusy(250000);
+    require(meter.sample(1000000) == 25, "cpu load percentage");
+}
+
+void testSupervisorSetsDebugBarFormat() {
+    auto graphics = std::make_shared<ql32::graphics::WindowedService>(320, 240, nullptr);
+    ql32::vm::Services services;
+    services.graphics = graphics;
+    ql32::vm::SessionScheduler scheduler(std::move(services), 16);
+    std::ostringstream output;
+    const auto supervisor = scheduler.launchInteractive(output);
+    require(scheduler.submit(supervisor, "DEBUGBAR \"%free %task/%tasks\"\n"), "format submit");
+    require(scheduler.tick() && graphics->debugOverlayEnabled(), "format did not enable bar");
+    require(graphics->debugOverlayFormat().text() == "%free %task/%tasks", "format not stored");
+    require(scheduler.submit(supervisor, "DEBUGBAR \"%nope\"\n"), "bad format submit");
+    scheduler.tick();
+    require(graphics->debugOverlayFormat().text() == "%free %task/%tasks", "bad format replaced good");
+    require(scheduler.takeError(supervisor).find("%nope") != std::string::npos,
+            "bad format not reported");
+    require(scheduler.submit(supervisor, "DEBUGBAR DEFAULT\n"), "default submit");
+    scheduler.tick();
+    require(graphics->debugOverlayFormat().text() == ql32::runtime::debugbar::kDefaultFormat, "default not restored");
+}
+
 void testTaskDisplayName() {
     using ql32::runtime::taskDisplayName;
     require(taskDisplayName("ffs:/name_long_very_12.bas") == "name_lo.._12", "long name");
@@ -2355,6 +2414,8 @@ int main() {
     testSupervisorWindowModeTilesTasksAndRestoresSharedDisplay();
     testSincosWorkerTaskViewOffsetBounce();
     testSupervisorCanToggleDebugBar();
+    testDebugBarFormat();
+    testSupervisorSetsDebugBarFormat();
     testTaskDisplayName();
     testTasksUsesDefaultAndExplicitPrintChannels();
     testKillConfirmationUsesConsoleChannel();

@@ -43,6 +43,7 @@ public:
     std::uint64_t lengthMs() const noexcept override;
     std::string title() const override;
     void stopSession(runtime::MusicSessionId session) noexcept override;
+    runtime::MusicSessionId owner() const noexcept override;
 
 private:
     // Starts the audio task and I2S driver first, then checks the heap for a song.
