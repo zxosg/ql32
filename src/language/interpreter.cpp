@@ -1092,6 +1092,7 @@ struct DefinitionInfo {
     std::vector<std::string> locals;
     std::vector<std::size_t> parameterArrayRanks;
     std::size_t required = 0;
+    std::vector<bool> refs;
 };
 
 struct SourceTarget {
@@ -1646,9 +1647,26 @@ private:
                 instruction.mutableExtra().parameters = detail::SharedNames(shared.first);
             if (!definition.locals.empty())
                 instruction.mutableExtra().localNames = detail::SharedNames(shared.second);
+            for (std::size_t i = 0; i < definition.refs.size() && i < instruction.argCount(); ++i) {
+                if (!definition.refs[i]) continue;
+                const auto& candidates = instruction.extra().arrayArgumentCandidates;
+                const auto argument = std::find_if(candidates.begin(), candidates.end(),
+                    [&](const ArrayArgumentCandidate& candidate) { return candidate.parameterIndex == i; });
+                if (argument == candidates.end() || code_[argument->loadInstruction].op != Op::Load ||
+                    arrays_.find(argument->name) != arrays_.end())
+                    error(instruction, "REF parameter requires a scalar variable argument");
+                const std::string& parameter = definition.parameters[i];
+                const auto suffix = [](const std::string& name) {
+                    return !name.empty() && (name.back() == '$' || name.back() == '%') ? name.back() : ' ';
+                };
+                if (suffix(parameter) != suffix(argument->name))
+                    error(instruction, "REF argument type does not match parameter");
+                code_[argument->loadInstruction].op = Op::PushVarRef;
+            }
             for (const ArrayArgumentCandidate& argument : instruction.extra().arrayArgumentCandidates) {
                 const auto array = arrays_.find(argument.name);
                 if (array == arrays_.end()) continue;
+                if (code_[argument.loadInstruction].op != Op::Load) continue;
                 std::size_t& parameterRank =
                     definitions_[instruction.name].parameterArrayRanks[argument.parameterIndex];
                 if (parameterRank != 0 && parameterRank != array->second)
@@ -2063,17 +2081,28 @@ private:
         std::vector<std::string> parameters;
         struct ParameterDefault { std::size_t index; Token token; Value value; };
         std::vector<ParameterDefault> defaults;
+        std::vector<bool> refs;
         if (match(Kind::LeftParen)) {
             if (!check(Kind::RightParen)) {
                 do {
+                    bool byReference = false;
+                    if (check(Kind::Identifier) && tokens_.has(current_ + 1) &&
+                        tokens_[current_ + 1].kind == Kind::Identifier) {
+                        std::string word = peek().text;
+                        for (char& ch : word) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                        if (word == "REF") { advance(); byReference = true; }
+                    }
                     if (!check(Kind::Identifier)) nameError("expected parameter name");
                     const Token parameter = advance();
+                    refs.push_back(byReference);
                     rejectKeyConstantName(parameter);
                     if (constants_.find(parameter.text) != constants_.end())
                         error(parameter, "parameter name conflicts with a constant");
                     if (std::find(parameters.begin(), parameters.end(), parameter.text) != parameters.end())
                         error(parameter, "duplicate parameter name");
                     parameters.push_back(parameter.text);
+                    if (byReference && check(Kind::Equal))
+                        error(peek(), "REF parameter cannot have a default");
                     if (match(Kind::Equal)) {
                         const bool textParameter = !parameter.text.empty() &&
                                                    parameter.text.back() == '$';
@@ -2107,6 +2136,7 @@ private:
         definition.function = isFunction;
         definition.parameters = parameters;
         definition.parameterArrayRanks.resize(parameters.size());
+        definition.refs = refs;
         definition.required = defaults.empty() ? parameters.size() : defaults.front().index;
         definitions_.emplace(name.text, definition);
         for (const ParameterDefault& item : defaults) {

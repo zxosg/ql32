@@ -35,7 +35,9 @@ enum class Op : std::uint8_t {
     // push 0/1 and jump. Truth normalizes the right operand to 0/1.
     AndJump, OrJump, Truth,
     // Procedure prologue: jump to target when argument `rank` was passed.
-    DefaultParam
+    DefaultParam,
+    // Argument for a REF parameter: names the caller's variable (value-result).
+    PushVarRef
 };
 
 struct ForItemSpec {

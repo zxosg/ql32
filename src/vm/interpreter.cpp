@@ -56,6 +56,8 @@ using detail::ForRange;
 using detail::ForState;
 using detail::RuntimeFrame;
 using detail::ArrayReference;
+using detail::VariableReference;
+using detail::RefBinding;
 using detail::StackEntry;
 using detail::RuntimeArray;
 using detail::SelectState;
@@ -140,6 +142,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
             break;
         case Op::Push:
         case Op::PushArrayRef:
+        case Op::PushVarRef:
         case Op::Load:
         case Op::StringSlice:
         case Op::Store:
@@ -234,6 +237,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
         switch (instruction.op) {
         case Op::Push:
         case Op::PushArrayRef:
+        case Op::PushVarRef:
         case Op::Load:
         case Op::SelectRemainder:
             produced = 1;
@@ -587,6 +591,7 @@ const char* opcodeName(Op op) {
     case Op::GreaterEqual: return "GREATER_EQUAL"; case Op::And: return "AND";
     case Op::Or: return "OR"; case Op::Xor: return "XOR"; case Op::Negate: return "NEGATE";
     case Op::Not: return "NOT"; case Op::Truth: return "TRUTH"; case Op::DefaultParam: return "DEFAULT_PARAM";
+    case Op::PushVarRef: return "PUSH_VAR_REF";
     case Op::AndJump: return "AND_JUMP"; case Op::OrJump: return "OR_JUMP"; case Op::PrintBegin: return "PRINT_BEGIN";
     case Op::PrintChannel: return "PRINT_CHANNEL"; case Op::PrintStyle: return "PRINT_STYLE";
     case Op::Print: return "PRINT";
@@ -4156,6 +4161,21 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                         (!actualName.empty() && actualName.back() == '$'))
                         runtimeError(instruction, "array argument type does not match parameter");
                     frame.arrayAliases[parameter] = std::move(actualName);
+                } else if (const auto* reference = std::get_if<VariableReference>(&arguments[i])) {
+                    RefBinding binding{parameter, reference->name, static_cast<std::size_t>(-1)};
+                    for (std::size_t f = callFrames.size(); f-- > 0;) {
+                        if (callFrames[f].dynamicEvaluation) continue;
+                        if (callFrames[f].locals.count(binding.variable)) binding.frame = f;
+                        break;
+                    }
+                    Value current = !reference->name.empty() && reference->name.back() == '$' ?
+                        Value{std::string{}} : Value{0.0};
+                    if (binding.frame != static_cast<std::size_t>(-1))
+                        current = callFrames[binding.frame].locals[binding.variable];
+                    else if (const auto found = variables_.find(binding.variable); found != variables_.end())
+                        current = found->second;
+                    frame.locals[parameter] = std::move(current);
+                    frame.refBindings.push_back(std::move(binding));
                 } else if (const auto* number = std::get_if<double>(&arguments[i])) {
                     frame.locals[parameter] = *number;
                 } else {
@@ -4207,6 +4227,11 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             }
             if (state.traps) while (state.traps->count &&
                 state.traps->records[state.traps->count - 1].callDepth >= callFrames.size()) --state.traps->count;
+            for (const RefBinding& binding : frame.refBindings) {
+                Value value = frame.locals[binding.parameter];
+                if (binding.frame != static_cast<std::size_t>(-1)) callFrames[binding.frame].locals[binding.variable] = std::move(value);
+                else variables_[binding.variable] = std::move(value);
+            }
             callFrames.pop_back();
             if (dynamicEvaluation && !dataRead)
                 code.truncateInstructions(dynamicCodeStart);
@@ -4486,6 +4511,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                               : Value{instruction.literal()});
             break;
         case Op::PushArrayRef: stack.emplace_back(ArrayReference{instruction.name}); break;
+        case Op::PushVarRef: stack.emplace_back(VariableReference{instruction.name.str()}); break;
         case Op::Load: {
             bool foundLocal = false;
             for (auto frame = callFrames.rbegin(); frame != callFrames.rend(); ++frame) {

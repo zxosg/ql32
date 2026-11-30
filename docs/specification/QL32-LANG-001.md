@@ -597,6 +597,8 @@ parentheses in expressions: `value = Square(4)`.
 
 **QL/32-specific default parameters (ADR-005):** trailing scalar parameters may declare a literal default, `DEFine PROCedure box(x, y, col% = 7, label$ = "box")`; the caller may omit them. Defaults are a number (optional `-`) or, for `$` parameters, a string; non-default parameters may not follow a default. Wrong argument counts remain compile errors.
 
+**QL/32-specific REF parameters (ADR-006):** `DEFine PROCedure swap(REF a, REF b)` marks scalar parameters as in/out. The argument must be a plain scalar variable of the same type suffix (global, local or another REF parameter); literals, expressions, arrays and `REF` with a default are compile errors. Semantics are value-result: the parameter starts with the variable's value and its final value is copied back when the procedure or function returns normally. Updates are not visible through the caller's variable during the call and are not copied back if the call ends in an error. Passing the same variable twice has an unspecified winner.
+
 **QL/32 difference:** scalar arguments are passed by value by default; array parameters use reference semantics when the actual argument names a dimensioned array. Historical SuperBASIC procedure parameters can be passed by reference. These calls are class Q unless a compatible form is added later.
 
 ## 7. Arrays
