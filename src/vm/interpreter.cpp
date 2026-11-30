@@ -46,6 +46,13 @@ bool isGraphicsCommandName(const std::string& name) {
 
 namespace ql32 {
 namespace {
+
+// Frame whose locals are in scope: dynamic (EVAL/EXEC) frames see the caller's.
+detail::RuntimeFrame* scopeFrame(std::vector<detail::RuntimeFrame>& frames) {
+    for (auto frame = frames.rbegin(); frame != frames.rend(); ++frame)
+        if (!frame->dynamicEvaluation) return &*frame;
+    return nullptr;
+}
 using detail::Instruction;
 using detail::Op;
 using detail::PrintSeparator;
@@ -975,8 +982,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             value = name.empty() || name.back() != '%' ?
                 quantizeNumeric(number, &at) : number;
         }
-        if (!callFrames.empty() && callFrames.back().locals.count(name))
-            callFrames.back().locals[name] = std::move(value);
+        if (auto* scope = scopeFrame(callFrames); scope && scope->locals.count(name))
+            scope->locals[name] = std::move(value);
         else variables_[name] = std::move(value);
     };
     const auto splitInputRecord = [](const std::string& text) {
@@ -1129,9 +1136,9 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
              value < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
              value > static_cast<double>(std::numeric_limits<std::int32_t>::max())))
             runtimeError(instruction, "Int32 value out of range");
-        if (!callFrames.empty()) {
-            const auto local = callFrames.back().locals.find(instruction.name);
-            if (local != callFrames.back().locals.end()) {
+        if (auto* scope = scopeFrame(callFrames)) {
+            const auto local = scope->locals.find(instruction.name);
+            if (local != scope->locals.end()) {
                 local->second = value;
                 return;
             }
@@ -2066,6 +2073,56 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                         graphics_->setDebugOverlayEnabled(wordArgument("ON", "OFF"));
                     }
                     setErrorContext(runtime::ErrorCode::None);
+                    break;
+                }
+                if (instruction.name == "EXEC") {
+                    const auto* statementText = std::get_if<std::string>(&arguments[0]);
+                    if (!statementText) runtimeError(instruction, "EXEC requires a statement string");
+                    if (statementText->size() > 255)
+                        runtimeError(instruction, "EXEC statement text exceeds 255 characters");
+                    for (const auto& active : callFrames)
+                        if (active.dynamicStatements) runtimeError(instruction, "EXEC cannot be nested");
+                    if (callFrames.size() >= 256) runtimeError(instruction, "call stack limit exceeded");
+                    detail::InstructionSequence fragment;
+                    try {
+                        fragment = detail::compileStatements(*statementText, code);
+                    } catch (const runtime::Error& error) {
+                        runtimeError(instruction, error.what());
+                    }
+                    for (const Instruction& compiled : fragment) {
+                        switch (compiled.op) {
+                        case Op::Jump: case Op::JumpIfFalse: case Op::ForInit: case Op::ForNext:
+                        case Op::LoopNext: case Op::ExitLoop: case Op::SelectBegin:
+                        case Op::SelectMatch: case Op::SelectRemainder: case Op::SelectEnd:
+                        case Op::TrapBegin: case Op::TrapEnd: case Op::Raise: case Op::Stop:
+                        case Op::Return: case Op::FunctionEnd: case Op::DefaultParam:
+                        case Op::DimArray: case Op::LocalArray: case Op::Input:
+                        case Op::Read: case Op::Restore:
+                            runtimeError(instruction, "EXEC statement is not allowed in a fragment");
+                        default: break;
+                        }
+                    }
+                    const std::size_t start = code.instructionCount();
+                    for (const Instruction& compiled : fragment) {
+                        Instruction relocated = compiled;
+                        if (relocated.op == Op::AndJump || relocated.op == Op::OrJump)
+                            relocated.target += start;
+                        code.appendInstruction(std::move(relocated));
+                    }
+                    code.appendInstruction(
+                        Instruction{Op::Return, 0.0, {}, instruction.line, instruction.column});
+                    RuntimeFrame frame;
+                    frame.selectBase = selectStates.size();
+                    frame.returnAddress = pc;
+                    frame.callInstruction = pc == 0 ? 0 : pc - 1;
+                    frame.callSourceLine = instruction.line;
+                    frame.callSourceColumn = instruction.column;
+                    frame.callBasicLine = instruction.basicLine;
+                    frame.dynamicEvaluation = true;
+                    frame.dynamicStatements = true;
+                    frame.dynamicCodeStart = start;
+                    callFrames.push_back(std::move(frame));
+                    pc = start;
                     break;
                 }
                 if (instruction.name == "KILL") {
@@ -4252,7 +4309,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             const std::string readTarget = frame.dataReadTarget;
             const std::size_t readRank = frame.dataReadRank;
             std::vector<double> readIndices = std::move(frame.dataReadIndices);
-            if (dynamicEvaluation) {
+            if (dynamicEvaluation && returnsValue) {
                 if (stringifyResult) {
                     if (const auto* number = std::get_if<double>(&result))
                         result = formatNumber(*number);
@@ -4628,9 +4685,9 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 instruction.name.back() != '%') {
                 const double number = std::get<double>(stack.back());
                 stack.pop_back();
-                if (!callFrames.empty()) {
-                    const auto local = callFrames.back().locals.find(instruction.name);
-                    if (local != callFrames.back().locals.end()) {
+                if (auto* scope = scopeFrame(callFrames)) {
+                    const auto local = scope->locals.find(instruction.name);
+                    if (local != scope->locals.end()) {
                         local->second = number;
                         break;
                     }
@@ -4655,9 +4712,9 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                                  ": Int32 value out of range");
                 }
             }
-            if (!callFrames.empty()) {
-                const auto local = callFrames.back().locals.find(instruction.name);
-                if (local != callFrames.back().locals.end()) {
+            if (auto* scope = scopeFrame(callFrames)) {
+                const auto local = scope->locals.find(instruction.name);
+                if (local != scope->locals.end()) {
                     local->second = std::move(value);
                     break;
                 }
@@ -5068,8 +5125,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 static_cast<std::size_t>(count)));
             if (instruction.extra().targetVariable.empty() || instruction.extra().targetVariable.back() != '$')
                 runtimeError(instruction, "binary IN target must be a string variable");
-            if (!callFrames.empty() && callFrames.back().locals.count(instruction.extra().targetVariable.get()))
-                callFrames.back().locals[instruction.extra().targetVariable.get()] = std::move(value);
+            if (auto* scope = scopeFrame(callFrames); scope && scope->locals.count(instruction.extra().targetVariable.get()))
+                scope->locals[instruction.extra().targetVariable.get()] = std::move(value);
             else variables_[instruction.extra().targetVariable.get()] = std::move(value);
             break;
         }

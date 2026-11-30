@@ -246,6 +246,12 @@ result with the normal `PRINT` number formatting. Both honor the active math
 precision option. These dynamic functions are QL/32-specific and do not claim
 Psion OPL compatibility.
 
+`EXEC statement$` runs a restricted statement list at runtime (QL/32-specific,
+ADR-013). Statements are separated by `:` and limited to assignments, `PRINT`
+and command or procedure calls; control flow, `INPUT`, `KILL`, declarations
+and nested `EXEC` are errors, as is a string over 255 characters. The fragment
+sees globals and the calling procedure's locals; errors can be trapped.
+
 Precedence from highest to lowest is:
 
 | Level | Operators | Associativity |

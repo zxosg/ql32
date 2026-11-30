@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added restricted `EXEC statement$` (QL/32-specific, ADR-013): runs assignments, `PRINT` and command/procedure calls from a string (max 255 characters, no nesting, no control flow). Globals and the caller's locals are visible.
 - `INCLUDE` expands each file once per module (QL/32-specific, ADR-012): repeated or diamond includes no longer fail with duplicate definitions.
 - Tests: added the `cli_roadmap_features` golden (host and Olimex) and an Olimex test report for the roadmap changes (`docs/test-results/olimex-roadmap-2026-11-30.md`).
 - VM: `%` arrays are stored as Int32 (4 bytes per element instead of 8); no behaviour change (ADR-011).

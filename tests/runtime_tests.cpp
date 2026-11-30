@@ -1136,6 +1136,48 @@ void testValAndDynamicEvaluation() {
     }
 }
 
+void testExecStatements() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "x = 1\n"
+        "EXEC \"x = x + 41: PRINT x\"\n"
+        "DEFine PROCedure bump(n)\n"
+        "  total = total + n\n"
+        "END DEFine bump\n"
+        "EXEC \"bump 5: bump 6\"\n"
+        "PRINT total\n"
+        "DEFine PROCedure scoped\n"
+        "  LOCal v\n"
+        "  v = 7\n"
+        "  EXEC \"v = v * 2\"\n"
+        "  PRINT v\n"
+        "END DEFine scoped\n"
+        "scoped\n"
+        "EXEC \"PRINT 1 AND 0 OR 1\"\n"
+        "TRAP EXEC \"x = 1 / 0\"\n"
+        "EXEC \"PRINT x\"\n",
+        output);
+    require(output.str() == "42\n11\n14\n1\n42\n", "EXEC statement or local-scope behavior is wrong");
+
+    for (const std::string& source : {
+             "EXEC \"IF x THEN PRINT 1\"\n",
+             "EXEC \"FOR i = 1 TO 2: NEXT i\"\n",
+             "EXEC \"EXEC \"\"x = 1\"\"\"\n",
+             "EXEC 5\n",
+             "EXEC \"x = \"\n"}) {
+        bool rejected = false;
+        try {
+            std::ostringstream ignored;
+            ql32::Interpreter rejecting;
+            rejecting.execute(source, ignored);
+        } catch (const ql32::runtime::Error&) {
+            rejected = true;
+        }
+        require(rejected, "EXEC accepted an unsupported statement or argument");
+    }
+}
+
 void testStringExtractionFunctions() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -2295,6 +2337,7 @@ int main() {
         testConditionalRepeat();
         testSuperBasicStringSlices();
         testValAndDynamicEvaluation();
+        testExecStatements();
         testStringExtractionFunctions();
         testUnsignedBitFunctionsAndRadixLiterals();
         testTrigonometricFunctionsUseRadians();
