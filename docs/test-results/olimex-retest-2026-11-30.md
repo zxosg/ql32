@@ -19,10 +19,9 @@ FFS was never formatted.
 | LIST FORMAT 3, DEFAULTS | | | accepted; the printed value goes to the VGA only, not read back |
 
 ## Notes
-- Benchmarks are slower than the Tenstar baseline in the plan (mandel 5138, intloop 3185,
-  array 1175, string 6229) and than my earlier Olimex run; the bench run here was on the
-  retro image with the debug bar off. No earlier same-config Olimex figures were
-  re-measured, so treat as a new baseline rather than a regression.
+- Benchmarks vs the v0.1.2 Olimex run (mandel 11993, intloop 8642 ms): now 7745 and 4129, about
+  35% and 52% faster. Still slower than the Tenstar (mandel 5138, intloop 3185, array 1175,
+  string 6229). Single run each.
 - Over serial only echo and channel output show; DEBUGBAR rendering, LIST FORMAT output,
   and Grand Tour scenes need owner observation (VGA).
 - `GETFONT(KFontTiny)` with one argument gives "incorrect argument count" (needs a handle
