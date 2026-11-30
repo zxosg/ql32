@@ -1,0 +1,100 @@
+TASK "FFS:/orch.bas", 2
+> MEM|start|156944|110580|34
+MEM|debugbar-on|158156|110580|34
+MEM|workers=1|144036|110580|28
+MEM|workers=2|130800|110580|31
+MEM|workers=3|127384|110580|30
+MEM|workers=4|123964|110580|28
+MEM|workers=5|120556|110580|26
+MEM|workers=6|117128|110580|24
+W3 pong
+W4 pong
+CANVAS_HEAP|before-allocation|4000|7500|117008|110580|2
+CANVAS_HEAP|both-buffers-live|4000|7500|109492|102388|2
+CANVAS_HEAP|after-swap|4000|7500|113508|102388|2
+CANVAS_HEAP|before-allocation|4000|7500|113164|102388|2
+CANVAS_HEAP|both-buffers-live|4000|7500|105648|94196|2
+CANVAS_HEAP|after-swap|4000|7500|109664|94196|2
+W3 grow err=0
+W4 grow err=0
+MEM|after-grow|109468|94196|28
+W3 shrink err=0
+W4 shrink err=0
+MEM|after-shrink|122068|110580|28
+CANVAS_HEAP|before-allocation|1200|7500|122264|110580|2
+CANVAS_HEAP|both-buffers-live|1200|7500|114748|102388|2
+CANVAS_HEAP|after-swap|1200|7500|115964|102388|2
+CANVAS_HEAP|before-allocation|1200|7500|115964|102388|2
+CANVAS_HEAP|both-buffers-live|1200|7500|108448|94196|2
+CANVAS_HEAP|after-swap|1200|7500|109664|94196|2
+W3 grow err=0
+W4 grow err=0
+MEM|after-regrow|109468|94196|28
+Killed task 3
+Killed task 4
+Killed task 5
+Killed task 6
+Killed task 7
+BASIC session 2 VM error: no active task exists with that ID
+
+TASKS
+SLICE 128 instructions
+1 SUPERVISOR P=4 RUNNABLE
+2 orch P=4 WAITING_INPUT
+8 worker P=4 WAITING_TIME
+> 
+KILL 2
+> 
+KILL 3
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 4
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 5
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 6
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 7
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 8
+> 
+KILL 9
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 2
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 3
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 4
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 5
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 6
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 7
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 8
+BASIC session 1 VM error: no active task with that ID
+> 
+KILL 9
+BASIC session 1 VM error: no active task with that ID
+> 
+DEBUGBAR DEFAULT
+> 
+PRINT #1; "MEM|final|";FREE(0);"|";FREE(1);"|";FREE(2)
+MEM|final|163588|110580|25
+> 
+TASKS
+SLICE 128 instructions
+1 SUPERVISOR P=4 RUNNABLE
+> 
