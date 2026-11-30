@@ -35,3 +35,8 @@ DIM g(2999)
 total = 0
 FOR i = 0 TO 2999: g(i) = i: total = total + g(i): NEXT i
 PRINT total
+DEFine PROCedure two(p%, q%)
+  p%(0) = 7: q%(0) = 8
+END DEFine two
+two a%(0 TO 1), a%(2 TO 3)
+PRINT a%(0); "|"; a%(1); "|"; a%(2); "|"; a%(3)
