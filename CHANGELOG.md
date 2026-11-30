@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tests: added the `cli_roadmap_features` golden (host and Olimex) and an Olimex test report for the roadmap changes (`docs/test-results/olimex-roadmap-2026-11-30.md`).
 - VM: `%` arrays are stored as Int32 (4 bytes per element instead of 8); no behaviour change (ADR-011).
 - VM: numeric fast paths for arithmetic, comparison, load and store, and cheaper FOR cleanup; a further ~16-19% faster loops and calls, no behaviour change.
 - VM: fewer copies per instruction (single fetch, move-based pop, single-lookup store, reused call-argument scratch); about 10–15% faster, no behaviour change.
