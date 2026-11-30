@@ -1108,6 +1108,7 @@ struct DefinitionInfo {
     std::vector<std::size_t> parameterArrayRanks;
     std::size_t required = 0;
     std::vector<bool> refs;
+    std::unordered_map<std::string, std::size_t> localArrays;
 };
 
 struct SourceTarget {
@@ -1365,6 +1366,16 @@ private:
         }
     }
 
+    std::size_t localArrayRank(const std::string& definitionName, const std::string& name) const {
+        const auto definition = definitions_.find(definitionName);
+        if (definition == definitions_.end()) return 0;
+        const auto found = definition->second.localArrays.find(name);
+        return found == definition->second.localArrays.end() ? 0 : found->second;
+    }
+    bool isCurrentLocalArray(const std::string& name) const {
+        return localArrayRank(currentDefinitionName_, name) != 0;
+    }
+
     bool isCurrentParameter(const std::string& name) const {
         const auto definition = definitions_.find(currentDefinitionName_);
         return definition != definitions_.end() &&
@@ -1612,6 +1623,16 @@ private:
                 error(instruction, "channel selectors are only valid on built-in output commands");
             const auto found = definitions_.find(instruction.name);
             if (found == definitions_.end()) {
+                if (instruction.expectsValue && !instruction.extra().ownerDefinition.empty()) {
+                    const std::size_t rank =
+                        localArrayRank(instruction.extra().ownerDefinition.get(), instruction.name);
+                    if (rank != 0) {
+                        if (instruction.argCount() != rank) error(instruction, "incorrect array rank");
+                        instruction.op = Op::ArrayGet;
+                        instruction.rank = rank;
+                        continue;
+                    }
+                }
                 const auto array = arrays_.find(instruction.name);
                 if (instruction.expectsValue && array != arrays_.end()) {
                     if (instruction.argCount() != array->second)
@@ -1668,7 +1689,9 @@ private:
                 const auto argument = std::find_if(candidates.begin(), candidates.end(),
                     [&](const ArrayArgumentCandidate& candidate) { return candidate.parameterIndex == i; });
                 if (argument == candidates.end() || code_[argument->loadInstruction].op != Op::Load ||
-                    arrays_.find(argument->name) != arrays_.end())
+                    arrays_.find(argument->name) != arrays_.end() ||
+                    (!instruction.extra().ownerDefinition.empty() &&
+                     localArrayRank(instruction.extra().ownerDefinition.get(), argument->name) != 0))
                     error(instruction, "REF parameter requires a scalar variable argument");
                 const std::string& parameter = definition.parameters[i];
                 const auto suffix = [](const std::string& name) {
@@ -1679,14 +1702,20 @@ private:
                 code_[argument->loadInstruction].op = Op::PushVarRef;
             }
             for (const ArrayArgumentCandidate& argument : instruction.extra().arrayArgumentCandidates) {
-                const auto array = arrays_.find(argument.name);
-                if (array == arrays_.end()) continue;
+                std::size_t argumentRank = 0;
+                if (!instruction.extra().ownerDefinition.empty())
+                    argumentRank = localArrayRank(instruction.extra().ownerDefinition.get(), argument.name);
+                if (argumentRank == 0) {
+                    const auto array = arrays_.find(argument.name);
+                    if (array == arrays_.end()) continue;
+                    argumentRank = array->second;
+                }
                 if (code_[argument.loadInstruction].op != Op::Load) continue;
                 std::size_t& parameterRank =
                     definitions_[instruction.name].parameterArrayRanks[argument.parameterIndex];
-                if (parameterRank != 0 && parameterRank != array->second)
+                if (parameterRank != 0 && parameterRank != argumentRank)
                     error(instruction, "array parameter is called with inconsistent ranks");
-                parameterRank = array->second;
+                parameterRank = argumentRank;
                 code_[argument.loadInstruction].op = Op::PushArrayRef;
             }
         }
@@ -1701,10 +1730,12 @@ private:
                 for (const ArrayArgumentCandidate& argument : instruction.extra().arrayArgumentCandidates) {
                     const auto parameter = std::find(caller->second.parameters.begin(),
                                                      caller->second.parameters.end(), argument.name);
-                    if (parameter == caller->second.parameters.end()) continue;
-                    const std::size_t callerIndex = static_cast<std::size_t>(
-                        parameter - caller->second.parameters.begin());
-                    const std::size_t rank = caller->second.parameterArrayRanks[callerIndex];
+                    std::size_t rank = 0;
+                    if (parameter != caller->second.parameters.end())
+                        rank = caller->second.parameterArrayRanks[static_cast<std::size_t>(
+                            parameter - caller->second.parameters.begin())];
+                    else
+                        rank = localArrayRank(instruction.extra().ownerDefinition.get(), argument.name);
                     if (rank == 0) continue;
                     std::size_t& targetRank =
                         definitions_[instruction.name].parameterArrayRanks[argument.parameterIndex];
@@ -1762,7 +1793,10 @@ private:
                 if (owner != definitions_.end()) {
                     const auto parameter = std::find(owner->second.parameters.begin(),
                                                      owner->second.parameters.end(), instruction.name);
-                    if (parameter != owner->second.parameters.end()) {
+                    const auto localRank = owner->second.localArrays.find(instruction.name);
+                    if (localRank != owner->second.localArrays.end()) {
+                        instruction.rank = localRank->second;
+                    } else if (parameter != owner->second.parameters.end()) {
                         const std::size_t index = static_cast<std::size_t>(
                             parameter - owner->second.parameters.begin());
                         instruction.rank = owner->second.parameterArrayRanks[index];
@@ -2191,8 +2225,22 @@ private:
                 if (constants_.find(local.text) != constants_.end())
                     error(local, "local name conflicts with a constant");
                 if (std::find(parameters.begin(), parameters.end(), local.text) != parameters.end() ||
-                    std::find(locals.begin(), locals.end(), local.text) != locals.end())
+                    std::find(locals.begin(), locals.end(), local.text) != locals.end() ||
+                    definitions_[name.text].localArrays.count(local.text))
                     error(local, "duplicate local or parameter name");
+                if (check(Kind::LeftParen)) {
+                    inDefinition_ = true;
+                    currentDefinitionName_ = name.text;
+                    const std::size_t rank = callArguments();
+                    inDefinition_ = false;
+                    currentDefinitionName_.clear();
+                    if (rank == 0) error(local, "array needs at least one dimension");
+                    definitions_[name.text].localArrays[local.text] = rank;
+                    Instruction instruction{Op::LocalArray, 0.0, std::string(local.text), local.line, local.column()};
+                    instruction.rank = rank;
+                    code_.push_back(std::move(instruction));
+                    continue;
+                }
                 locals.push_back(local.text);
             } while (match(Kind::Comma));
             if (!match(Kind::Newline)) error(peek(), "expected end of line after LOCAL");
@@ -2541,7 +2589,7 @@ private:
                 if (check(Kind::LeftParen)) {
                     const auto array = arrays_.find(target.text);
                     const bool parameter = isCurrentParameter(target.text);
-                    if (array == arrays_.end() && !parameter)
+                    if (array == arrays_.end() && !parameter && !isCurrentLocalArray(target.text))
                         error(target, "READ array target must be dimensioned");
                     rank = callArguments();
                     if (rank == 0) error(target, "READ array target needs an index");
@@ -3064,11 +3112,15 @@ private:
             return;
         }
         if (check(Kind::Identifier) && (arrays_.find(peek().text) != arrays_.end() || isCurrentParameter(peek().text) ||
+                                        isCurrentLocalArray(peek().text) ||
                                         assignsToUndeclaredArray()) &&
             tokens_.has(current_ + 1) && tokens_[current_ + 1].kind == Kind::LeftParen) {
             const Token name = advance();
             const std::size_t rank = callArguments();
-            if (arrays_.find(name.text) != arrays_.end() && rank != arrays_.at(name.text))
+            if (!isCurrentLocalArray(name.text) && arrays_.find(name.text) != arrays_.end() &&
+                rank != arrays_.at(name.text))
+                error(name, "incorrect array rank");
+            if (isCurrentLocalArray(name.text) && rank != localArrayRank(currentDefinitionName_, name.text))
                 error(name, "incorrect array rank");
             if (!match(Kind::Equal)) error(peek(), "expected '=' after array index");
             expression();
@@ -3316,7 +3368,7 @@ private:
             return false;
         const std::string& name = peek().text;
         if (name.empty() || name.back() != '$' || isBuiltinName(name) ||
-            arrays_.find(name) != arrays_.end() ||
+            arrays_.find(name) != arrays_.end() || isCurrentLocalArray(name) ||
             declaredFunctions_.find(name) != declaredFunctions_.end())
             return false;
         const std::size_t saved = current_;
@@ -3479,7 +3531,7 @@ private:
                 error(t, "function call requires parentheses");
             const bool scalarStringSyntax = !isBuiltinName(t.text) && !t.text.empty() &&
                 t.text.back() == '$' &&
-                arrays_.find(t.text) == arrays_.end() &&
+                arrays_.find(t.text) == arrays_.end() && !isCurrentLocalArray(t.text) &&
                 declaredFunctions_.find(t.text) == declaredFunctions_.end() &&
                 check(Kind::LeftParen);
             if (scalarStringSyntax ||

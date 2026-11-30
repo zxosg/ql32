@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added invocation-local arrays (QL/32-specific, ADR-009): `LOCal samples(31), m%(3, 3)`. Bounds are runtime expressions, storage is released on return and on trapped-error unwinding, and local arrays can be passed to other procedures.
 - Added `&` string concatenation (QL/32-specific, ADR-008): `a$ & b$`, additive precedence, strings only; `+` still concatenates. `&H`/`&B` are literals only when all following characters are valid digits, so `a$&b$` works.
 - Added writable string slices (QL/32-specific, ADR-007): `a$(1 TO 5) = "Super"`, `a$(7 TO) = x$`, `a$() = x$`. The replacement may change the string length; `a$(n) = x$` is still an array element.
 - Added `REF` scalar parameters (QL/32-specific, ADR-006): `DEFine PROCedure swap(REF a, REF b)`. Value-result semantics; the caller must pass a plain scalar variable.
