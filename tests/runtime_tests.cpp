@@ -1450,7 +1450,9 @@ void testStringSliceAssignment() {
              "a$ = \"abc\"\na$(2 TO 9) = \"x\"\nPRINT a$\n",
              "a$ = \"abc\"\na$(3 TO 2) = \"x\"\n",
              "a$ = \"abc\"\na$(1 TO 2) = 5\n",
-             "CONST k$ = \"abc\"\nk$(1 TO 2) = \"x\"\n"}) {
+             "CONST k$ = \"abc\"\nk$(1 TO 2) = \"x\"\n",
+             "a$ = \"\"\na$(5 TO 7) = \"x\"\n",
+             "a$ = \"\"\na$(1 TO) = \"x\"\n"}) {
         ql32::Interpreter bad;
         bool rejected = false;
         try { std::ostringstream ignored; bad.execute(source, ignored); }

@@ -4367,7 +4367,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             if (!instruction.sliceHasStart) startValue = 1;
             std::size_t firstByte = 0;
             std::size_t lastByte = text->size();
-            const bool wholeOrEmpty = length == 0 && endValue == 0;
+            const bool wholeOrEmpty = length == 0 && !instruction.sliceHasStart;
             if (!wholeOrEmpty) {
                 const auto validIndex = [&](double value) {
                     return std::isfinite(value) && std::trunc(value) == value && value >= 1 &&
