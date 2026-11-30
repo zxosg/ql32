@@ -105,8 +105,9 @@ std::string ListingFormatter::line(int number, std::string_view body, bool emit)
         } else if (std::isdigit(static_cast<unsigned char>(c)) ||
                    (c == '.' && i + 1 < body.size() &&
                     std::isdigit(static_cast<unsigned char>(body[i + 1]))) ||
-                   (c == '&' && i + 1 < body.size() &&
-                    std::strchr("HhBb", body[i + 1]) != nullptr)) {
+                   (c == '&' && i + 2 < body.size() &&
+                    std::strchr("HhBb", body[i + 1]) != nullptr &&
+                    std::isxdigit(static_cast<unsigned char>(body[i + 2])))) {
             std::size_t j = i + 1;
             while (j < body.size() && (std::isalnum(static_cast<unsigned char>(body[j])) ||
                                        body[j] == '.' ||

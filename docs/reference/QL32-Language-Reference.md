@@ -92,7 +92,7 @@ the same binary level associate left to right. Thus `-2^2` means `(-2)^2` and
 `2^3^2` means `(2^3)^2`. Parentheses make grouping explicit.
 
 Numeric comparisons compare numbers. String `=` and `<>` compare strings
-exactly and case-sensitively. Binary `+` adds two numbers or joins two strings.
+exactly and case-sensitively. Binary `+` adds two numbers or joins two strings; `&` joins two strings only (put spaces around `&`; `a$ &Head$` is read as a hex literal only if every character after `&H` is a hex digit).
 `AND`, `OR`, `XOR`, and `NOT` are logical operators, not bitwise operators;
 use the bit functions for masks. Division by zero, invalid numeric results,
 integer overflow, and bad conversions are runtime errors.

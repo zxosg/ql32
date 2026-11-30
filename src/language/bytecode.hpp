@@ -39,7 +39,9 @@ enum class Op : std::uint8_t {
     // Argument for a REF parameter: names the caller's variable (value-result).
     PushVarRef,
     // `s$(a TO b) = value`: replaces the slice of the string below the value.
-    StringSliceSet
+    StringSliceSet,
+    // `a$ & b$`: string concatenation; both operands must be strings.
+    Concat
 };
 
 struct ForItemSpec {
