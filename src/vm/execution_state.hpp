@@ -52,6 +52,12 @@ public:
 private:
     std::vector<Entry> items_;
 };
+// A one-dimensional window onto a dimensioned array: element i of the view is
+// element offset + i of the underlying array.
+struct ArrayView {
+    std::size_t offset = 0;
+    std::size_t length = 0;
+};
 struct RuntimeFrame {
     std::size_t selectBase = 0;
     std::size_t passedArguments = 0;
@@ -72,10 +78,15 @@ struct RuntimeFrame {
     std::vector<double> dataReadIndices;
     FrameLocals locals;
     std::unordered_map<std::string, std::string> arrayAliases;
+    std::unordered_map<std::string, ArrayView> arrayViews;
     std::vector<RefBinding> refBindings;
     std::vector<std::string> localArrays;
 };
-struct ArrayReference { std::string name; };
+struct ArrayReference {
+    std::string name;
+    bool view = false;
+    ArrayView window;
+};
 struct VariableReference { std::string name; };
 using StackEntry = std::variant<double, std::string, ArrayReference, VariableReference>;
 // Numeric arrays store 8 B doubles; only string arrays pay for std::string.

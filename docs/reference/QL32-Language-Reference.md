@@ -85,6 +85,14 @@ multiple dimensions and are checked on every access. Numeric and string array
 elements start at their type's default value. Dimensioned arrays passed to a
 procedure or function are shared by reference.
 
+**Array views (QL/32-specific, ADR-016):** a call argument `a%(2 TO 5)` passes
+elements 2 to 5 of a one-dimensional array as a window. The callee sees a
+one-dimensional array indexed from `0` to `end - start` that aliases the
+original elements; writes are visible to the caller. Views can be forwarded and
+narrowed again (`inner v%(1 TO 2)`). The bounds must be integers with
+`0 <= start <= end` inside the array. Views apply to arrays and numeric
+parameters; a `$` name followed by `(a TO b)` remains a string slice.
+
 ### Expressions and operators
 
 Precedence, highest first: parentheses; unary `+`/`-`; `^`; `*`, `/`, `DIV`,

@@ -28,7 +28,7 @@ enum class Op : std::uint8_t {
     ChannelDefault, ChannelRoute, ChannelSeek, ChannelRead, ChannelWrite, At, Read, Restore, Stop,
     Input, JumpIfFalse, Jump,
     ForInit, ForNext, LoopNext, ExitLoop, Call, Return, FunctionEnd,
-    DimArray, ArrayGet, ArraySet, StringSlice, PushArrayRef, SelectBegin, SelectMatch, SelectRemainder, SelectEnd,
+    DimArray, ArrayGet, ArraySet, StringSlice, PushArrayRef, PushArrayView, SelectBegin, SelectMatch, SelectRemainder, SelectEnd,
     Pause, Beep, Volume, MusicPlay, MusicWav, MusicTest, MusicStop, MusicPause, MusicResume, MusicStatus,
     ChannelMirror, ChannelMirrorDelete, ChannelMirrorList, TrapBegin, TrapEnd, Raise,
     // Short-circuit AND/OR: pop the left operand; when it decides the result,

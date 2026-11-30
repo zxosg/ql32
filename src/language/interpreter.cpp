@@ -1732,6 +1732,14 @@ private:
                 code_[argument->loadInstruction].op = Op::PushVarRef;
             }
             for (const ArrayArgumentCandidate& argument : instruction.extra().arrayArgumentCandidates) {
+                if (code_[argument.loadInstruction].op == Op::PushArrayView) {
+                    std::size_t& viewRank =
+                        definitions_[instruction.name].parameterArrayRanks[argument.parameterIndex];
+                    if (viewRank != 0 && viewRank != 1)
+                        error(instruction, "array parameter is called with inconsistent ranks");
+                    viewRank = 1;
+                    continue;
+                }
                 std::size_t argumentRank = 0;
                 if (!instruction.extra().ownerDefinition.empty())
                     argumentRank = localArrayRank(instruction.extra().ownerDefinition.get(), argument.name);
@@ -1758,6 +1766,7 @@ private:
                 const auto callee = definitions_.find(instruction.name);
                 if (caller == definitions_.end() || callee == definitions_.end()) continue;
                 for (const ArrayArgumentCandidate& argument : instruction.extra().arrayArgumentCandidates) {
+                    if (code_[argument.loadInstruction].op == Op::PushArrayView) continue;
                     const auto parameter = std::find(caller->second.parameters.begin(),
                                                      caller->second.parameters.end(), argument.name);
                     std::size_t rank = 0;
@@ -1791,7 +1800,8 @@ private:
                         return candidate.parameterIndex == i;
                     });
                 if (argument == instruction.extra().arrayArgumentCandidates.end() ||
-                    code_[argument->loadInstruction].op != Op::PushArrayRef)
+                    (code_[argument->loadInstruction].op != Op::PushArrayRef &&
+                     code_[argument->loadInstruction].op != Op::PushArrayView))
                     error(instruction, "array argument required for array parameter");
             }
         }
@@ -1952,11 +1962,62 @@ private:
         code_.push_back(std::move(instruction));
         loop.exitInstructions.push_back(code_.size() - 1);
     }
+    // `name(a TO b)` as a call argument passes a window onto a one-dimensional
+    // array. Numeric parameters are accepted because string slices need `$`.
+    bool arrayViewArgumentAhead() {
+        if (!check(Kind::Identifier) || !tokens_.has(current_ + 1) ||
+            tokens_[current_ + 1].kind != Kind::LeftParen)
+            return false;
+        const std::string& name = peek().text;
+        const bool numericParameter = isCurrentParameter(name) && name.back() != '$';
+        if (arrays_.find(name) == arrays_.end() && !isCurrentLocalArray(name) && !numericParameter)
+            return false;
+        int depth = 0;
+        bool sawTo = false;
+        for (std::size_t i = current_ + 1; tokens_.has(i); ++i) {
+            const Kind kind = tokens_[i].kind;
+            if (kind == Kind::LeftParen) {
+                ++depth;
+            } else if (kind == Kind::RightParen) {
+                if (--depth != 0) continue;
+                if (!sawTo || !tokens_.has(i + 1)) return false;
+                const Kind next = tokens_[i + 1].kind;
+                return next == Kind::Comma || next == Kind::RightParen ||
+                       commandArgumentTerminatorAt(i + 1);
+            } else if (depth == 1 && kind == Kind::To) {
+                sawTo = true;
+            } else if (kind == Kind::Newline || kind == Kind::End) {
+                return false;
+            }
+        }
+        return false;
+    }
+    std::string arrayViewArgument() {
+        const Token name = advance();
+        const Token open = advance();
+        if (arrays_.count(name.text) && !isCurrentLocalArray(name.text) &&
+            arrays_.at(name.text) != 1)
+            error(name, "array view requires a one-dimensional array");
+        if (isCurrentLocalArray(name.text) && localArrayRank(currentDefinitionName_, name.text) != 1)
+            error(name, "array view requires a one-dimensional array");
+        expression();
+        if (!match(Kind::To)) error(peek(), "expected TO in array view");
+        expression();
+        if (!match(Kind::RightParen)) error(peek(), "expected ')' after array view");
+        code_.push_back(Instruction{Op::PushArrayView, 0.0, std::string(name.text), open.line, open.column()});
+        return std::string(name.text);
+    }
     std::size_t callArguments(std::vector<ArrayArgumentCandidate>* arrayCandidates = nullptr) {
         if (!match(Kind::LeftParen)) error(peek(), "expected '(' before arguments");
         std::size_t count = 0;
         if (!check(Kind::RightParen)) {
             do {
+                if (arrayViewArgumentAhead()) {
+                    const std::string viewName = arrayViewArgument();
+                    if (arrayCandidates) arrayCandidates->push_back({count, viewName, code_.size() - 1});
+                    ++count;
+                    continue;
+                }
                 const bool bareName = check(Kind::Identifier) && tokens_.has(current_ + 1) &&
                     (tokens_[current_ + 1].kind == Kind::Comma ||
                      tokens_[current_ + 1].kind == Kind::RightParen);
@@ -1979,6 +2040,14 @@ private:
         std::size_t count = 0;
         if (commandArgumentTerminator()) return count;
         while (true) {
+            if (arrayViewArgumentAhead()) {
+                const std::string viewName = arrayViewArgument();
+                if (arrayCandidates) arrayCandidates->push_back({count, viewName, code_.size() - 1});
+                ++count;
+                if (!match(Kind::Comma)) break;
+                if (commandArgumentTerminator()) error(peek(), "expected argument after ','");
+                continue;
+            }
             const bool bareName = check(Kind::Identifier) && tokens_.has(current_ + 1) &&
                 (tokens_[current_ + 1].kind == Kind::Comma ||
                  commandArgumentTerminatorAt(current_ + 1));
