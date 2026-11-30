@@ -1,6 +1,7 @@
 #include "ql32/interpreter.hpp"
 #include "ql32/listing_format.hpp"
 #include "language/bytecode.hpp"
+#include "vm/execution_state.hpp"
 #include "ql32/platform/linux/console_ui.hpp"
 #include "ql32/platform/esp32/serial_key_decoder.hpp"
 
@@ -1488,6 +1489,32 @@ void testAmpersandConcatenation() {
     }
 }
 
+void testIntegerArrayStorage() {
+    ql32::detail::RuntimeArray ints;
+    ints.isInteger = true;
+    ints.integers.resize(4, 0);
+    ints.set(1, ql32::Value{-2147483648.0});
+    ints.set(2, ql32::Value{2147483647.0});
+    require(std::get<double>(ints.get(1)) == -2147483648.0 &&
+            std::get<double>(ints.get(2)) == 2147483647.0 &&
+            std::get<double>(ints.get(0)) == 0.0, "Int32 array round trip failed");
+    require(sizeof(ints.integers[0]) == 4 && ints.numbers.empty(), "Int32 array must not use double storage");
+
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "DIM a%(2), b(2)\n"
+        "a%(0) = 2147483647: a%(1) = -5: b(1) = 1.5\n"
+        "a%(2) = a%(0) - 1\n"
+        "PRINT a%(0); \" \"; a%(1); \" \"; a%(2); \" \"; b(1)\n"
+        "TRAP a%(0) = 2147483648\n"
+        "PRINT ERR <> 0\n"
+        "TRAP a%(0) = 1.5\n"
+        "PRINT ERR <> 0; a%(0)\n", output);
+    require(output.str() == "2147483647 -5 2147483646 1.5\n1\n12147483647\n",
+            ("Int32 array semantics changed: " + output.str()).c_str());
+}
+
 void testLocalArrays() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -2277,6 +2304,7 @@ int main() {
         testStringSliceAssignment();
         testAmpersandConcatenation();
         testLocalArrays();
+        testIntegerArrayStorage();
         testShortCircuitLogic();
         testRandomNumberFunctions();
         testPauseDurationRoundsUpAndResumes();

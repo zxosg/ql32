@@ -80,14 +80,20 @@ using StackEntry = std::variant<double, std::string, ArrayReference, VariableRef
 // Numeric arrays store 8 B doubles; only string arrays pay for std::string.
 struct RuntimeArray {
     std::vector<std::size_t> lengths;
+    // `%` arrays hold Int32 (4 B/element); other numeric arrays hold Float64.
     std::vector<double> numbers;
+    std::vector<std::int32_t> integers;
     std::vector<std::string> strings;
     bool isString = false;
+    bool isInteger = false;
     Value get(std::size_t offset) const {
-        return isString ? Value{strings.at(offset)} : Value{numbers.at(offset)};
+        if (isString) return Value{strings.at(offset)};
+        if (isInteger) return Value{static_cast<double>(integers.at(offset))};
+        return Value{numbers.at(offset)};
     }
     void set(std::size_t offset, Value value) {
         if (isString) strings[offset] = std::move(std::get<std::string>(value));
+        else if (isInteger) integers[offset] = static_cast<std::int32_t>(std::get<double>(value));
         else numbers[offset] = std::get<double>(value);
     }
 };

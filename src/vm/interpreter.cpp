@@ -4308,7 +4308,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 if (const auto info = memory_->fragmentationInfo()) {
                     const std::size_t elementBytes =
                         !instruction.name.empty() && instruction.name.back() == '$'
-                            ? sizeof(std::string) : sizeof(double);
+                            ? sizeof(std::string)
+                            : instruction.name.back() == '%' ? sizeof(std::int32_t) : sizeof(double);
                     if (static_cast<std::uint64_t>(elements) * elementBytes >
                         info->largestFreeBlockBytes)
                         runtimeError(instruction, "array exceeds available memory");
@@ -4319,6 +4320,9 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             if (!instruction.name.empty() && instruction.name.back() == '$') {
                 array.isString = true;
                 array.strings.resize(elements);
+            } else if (!instruction.name.empty() && instruction.name.back() == '%') {
+                array.isInteger = true;
+                array.integers.resize(elements, 0);
             } else {
                 array.numbers.resize(elements, 0.0);
             }
