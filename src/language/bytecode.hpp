@@ -491,6 +491,7 @@ struct FunctionMetadata {
     std::vector<std::string> parameters;
     std::vector<std::string> locals;
     std::size_t required = 0;
+    std::vector<bool> refs;
 };
 
 struct DataItem {

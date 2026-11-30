@@ -1388,8 +1388,11 @@ void testReferenceParameters() {
         "addTag n$, \"7\"\n"
         "PRINT n$\n"
         "k% = 1\n"
-        "PRINT bump(k%); \" \"; k%\n", output);
-    require(output.str() == "20 10\n1 5\n1 6\n" "id#7\n2 2\n",
+        "PRINT bump(k%); \" \"; k%\n"
+        "m% = 5\n"
+        "r% = EVAL(\"bump(m%)\")\n"
+        "PRINT r%; \" \"; m%\n", output);
+    require(output.str() == "20 10\n1 5\n1 6\n" "id#7\n2 2\n" "6 6\n",
             "REF parameters did not update the caller variables");
     for (const char* source : {
              "DEFine PROCedure p(REF a)\nEND DEFine p\np 1\n",

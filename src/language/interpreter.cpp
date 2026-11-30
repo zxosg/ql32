@@ -1163,7 +1163,7 @@ public:
                 definitions_.emplace(name, DefinitionInfo{function.address,
                     function.function, function.parameters, function.locals,
                     std::vector<std::size_t>(function.parameters.size()),
-                    function.required});
+                    function.required, function.refs});
                 declaredFunctions_.insert(name);
             }
         }
@@ -1199,7 +1199,7 @@ public:
         for (const auto& [name, definition] : definitions_) {
             code_.functions.emplace(name, detail::FunctionMetadata{
                 definition.address, definition.function, definition.parameters,
-                definition.locals, definition.required});
+                definition.locals, definition.required, definition.refs});
         }
         code_.arrays = arrays_;
         // Transfer the table: copying all include constants doubles preparation RAM.
