@@ -1171,6 +1171,13 @@ void testArrayViews() {
         "  inner v%(1 TO 2)\n"
         "  v%(0) = v%(0) + 1\n"
         "END DEFine outer\n"
+        "DIM b%(3)\n"
+        "DEFine PROCedure swapped(b%, a%)\n"
+        "  inner b%(1 TO 2)\n"
+        "END DEFine swapped\n"
+        "swapped a%, b%\n"
+        "PRINT a%(1); \"|\"; b%(1)\n"
+        "a%(1) = 10\n"
         "fill a%(3 TO 5), 3\n"
         "PRINT a%(2); \"|\"; a%(3); \"|\"; a%(5); \"|\"; a%(6)\n"
         "PRINT sum(a%(1 TO 2), 2)\n"
@@ -1181,7 +1188,7 @@ void testArrayViews() {
         "TRAP PRINT sum(a%(0 TO 1), 3)\n"
         "PRINT ERR\n",
         output);
-    require(output.str() == "20|100|102|60\n30\n71|-1|90\n5\n5\n",
+    require(output.str() == "-1|0\n20|100|102|60\n30\n71|-1|90\n5\n5\n",
             "array view output is wrong");
 }
 

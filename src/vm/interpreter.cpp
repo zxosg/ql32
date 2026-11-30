@@ -4324,15 +4324,13 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     std::string actualName = array->name;
                     ArrayView window = array->window;
                     bool isView = array->view;
-                    if (!callFrames.empty()) {
+                    if (!callFrames.empty() && !isView) {
                         const auto alias = callFrames.back().arrayAliases.find(actualName);
                         if (alias != callFrames.back().arrayAliases.end()) {
-                            if (!isView) {
-                                const auto inherited = callFrames.back().arrayViews.find(actualName);
-                                if (inherited != callFrames.back().arrayViews.end()) {
-                                    window = inherited->second;
-                                    isView = true;
-                                }
+                            const auto inherited = callFrames.back().arrayViews.find(actualName);
+                            if (inherited != callFrames.back().arrayViews.end()) {
+                                window = inherited->second;
+                                isView = true;
                             }
                             actualName = alias->second;
                         }
