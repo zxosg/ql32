@@ -174,6 +174,8 @@ struct SessionScheduler::Task {
     std::uint32_t priority = 4;
     std::uint32_t resumePriority = 4;
     std::int64_t schedulerCredit = 0;
+    // Set by STEP/NEXT so the stepped task runs (and re-pauses) before any other task.
+    bool debugStepPending = false;
     std::uint32_t schedulerLastPriority = 0;
     bool schedulerWasEligible = false;
     bool schedulerEligibleThisTick = false;
@@ -600,6 +602,7 @@ bool SessionScheduler::debugResume(TaskId id, runtime::DebugResumeMode mode) {
             current->status != TaskStatus::DebugPaused) continue;
         if (!current->interpreter->debugResume(mode)) return false;
         current->status = TaskStatus::Runnable;
+        current->debugStepPending = mode != runtime::DebugResumeMode::Continue;
         resetScheduleCredits();
         return true;
     }
@@ -848,6 +851,7 @@ bool SessionScheduler::tick() {
     if (removedEligibleTask || changedPriority) resetScheduleCredits();
 
     Task* selectedTask = nullptr;
+    Task* forcedTask = nullptr;
     std::int64_t totalPriority = 0;
     for (auto& candidatePtr : tasks_) {
         Task& candidate = *candidatePtr;
@@ -859,9 +863,15 @@ bool SessionScheduler::tick() {
         candidate.schedulerLastPriority = candidate.priority;
         candidate.schedulerCredit += static_cast<std::int64_t>(candidate.priority);
         totalPriority += static_cast<std::int64_t>(candidate.priority);
-        if (candidate.priority > 0 &&
+        if (candidate.priority > 0 && candidate.debugStepPending) {
+            forcedTask = &candidate;
+        } else if (candidate.priority > 0 &&
             (!selectedTask || candidate.schedulerCredit > selectedTask->schedulerCredit))
             selectedTask = &candidate;
+    }
+    if (forcedTask) {
+        forcedTask->debugStepPending = false;
+        selectedTask = forcedTask;
     }
     if (!selectedTask || totalPriority == 0) return false;
     selectedTask->schedulerCredit -= totalPriority;
