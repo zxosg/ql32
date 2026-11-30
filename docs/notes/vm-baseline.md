@@ -68,3 +68,7 @@ Absolute numbers are inflated by machine load; only the ratios are meaningful. C
 
 - Item 7: no hash lookups or per-local heap nodes on call; call cost at least halved in the procedure-calls workload; `RuntimeFrame` smaller than 320 B.
 - Item 8: `%` arrays use 4 B/element; all existing tests pass unchanged; `OPTION` single-precision semantics unchanged.
+
+## After ADR-011
+
+Int32 storage for `%` arrays met the item 8 target: 4 B/element; a 900,000-element `%` array peaks at 9.1 MB RSS instead of 12.5 MB.
