@@ -145,6 +145,7 @@ void verifyBytecode(const detail::InstructionSequence& code) {
         case Op::PushVarRef:
         case Op::Load:
         case Op::StringSlice:
+        case Op::StringSliceSet:
         case Op::Store:
         case Op::Add:
         case Op::Subtract:
@@ -350,6 +351,11 @@ void verifyBytecode(const detail::InstructionSequence& code) {
             break;
         case Op::StringSlice:
             consumed = 1 + static_cast<std::size_t>(instruction.sliceHasStart) +
+                       static_cast<std::size_t>(instruction.sliceHasEnd);
+            produced = 1;
+            break;
+        case Op::StringSliceSet:
+            consumed = 2 + static_cast<std::size_t>(instruction.sliceHasStart) +
                        static_cast<std::size_t>(instruction.sliceHasEnd);
             produced = 1;
             break;
@@ -622,6 +628,7 @@ const char* opcodeName(Op op) {
     case Op::Call: return "CALL"; case Op::Return: return "RETURN";
     case Op::FunctionEnd: return "FUNCTION_END"; case Op::DimArray: return "DIM_ARRAY";
     case Op::ArrayGet: return "ARRAY_GET"; case Op::ArraySet: return "ARRAY_SET";
+    case Op::StringSliceSet: return "STRING_SLICE_SET";
     case Op::StringSlice: return "STRING_SLICE"; case Op::PushArrayRef: return "PUSH_ARRAY_REF";
     case Op::SelectBegin: return "SELECT_BEGIN"; case Op::SelectMatch: return "SELECT_MATCH";
     case Op::SelectRemainder: return "SELECT_REMAINDER"; case Op::SelectEnd: return "SELECT_END";
@@ -4329,6 +4336,50 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             const std::size_t first = static_cast<std::size_t>(startValue) - 1;
             const std::size_t last = static_cast<std::size_t>(endValue);
             stack.emplace_back(text->substr(offsets[first], offsets[last] - offsets[first]));
+            break;
+        }
+        case Op::StringSliceSet: {
+            Value replacement = pop();
+            double endValue = 0;
+            double startValue = 1;
+            if (instruction.sliceHasEnd) endValue = numeric(pop(), instruction);
+            if (instruction.sliceHasStart) startValue = numeric(pop(), instruction);
+            Value source = pop();
+            auto* text = std::get_if<std::string>(&source);
+            const auto* insert = std::get_if<std::string>(&replacement);
+            if (!text) runtimeError(instruction, "string value required for slice");
+            if (!insert) runtimeError(instruction, "string value required for slice assignment");
+
+            // Character index -> byte offset, without building an offsets table.
+            const auto byteOffset = [&](std::size_t characters) {
+                std::size_t seen = 0;
+                for (std::size_t i = 0; i < text->size(); ++i) {
+                    if ((static_cast<unsigned char>((*text)[i]) & 0xc0) == 0x80) continue;
+                    if (seen++ == characters) return i;
+                }
+                return text->size();
+            };
+            std::size_t length = 0;
+            for (const char ch : *text)
+                if ((static_cast<unsigned char>(ch) & 0xc0) != 0x80) ++length;
+            if (!instruction.sliceHasEnd || endValue > static_cast<double>(length))
+                endValue = static_cast<double>(length);
+            if (!instruction.sliceHasStart) startValue = 1;
+            std::size_t firstByte = 0;
+            std::size_t lastByte = text->size();
+            const bool wholeOrEmpty = length == 0 && !instruction.sliceHasStart;
+            if (!wholeOrEmpty) {
+                const auto validIndex = [&](double value) {
+                    return std::isfinite(value) && std::trunc(value) == value && value >= 1 &&
+                           value <= static_cast<double>(length);
+                };
+                if (!validIndex(startValue) || !validIndex(endValue) || endValue < startValue)
+                    runtimeError(instruction, "string slice index out of bounds");
+                firstByte = byteOffset(static_cast<std::size_t>(startValue) - 1);
+                lastByte = byteOffset(static_cast<std::size_t>(endValue));
+            }
+            text->replace(firstByte, lastByte - firstByte, *insert);
+            stack.emplace_back(std::move(*text));
             break;
         }
         case Op::ArraySet: {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added writable string slices (QL/32-specific, ADR-007): `a$(1 TO 5) = "Super"`, `a$(7 TO) = x$`, `a$() = x$`. The replacement may change the string length; `a$(n) = x$` is still an array element.
 - Added `REF` scalar parameters (QL/32-specific, ADR-006): `DEFine PROCedure swap(REF a, REF b)`. Value-result semantics; the caller must pass a plain scalar variable.
 - Added default (optional) procedure/function parameters (QL/32-specific, ADR-005): `DEFine PROCedure box(x, y, col% = 7, label$ = "")`. Defaults are literals (number, optional `-`, or string matching the `$` suffix), must be trailing, and are applied by a prologue when the caller omits them. Not related to SMSQ/E `PARSTAT`.
 - `AND` and `OR` now short-circuit (QL/32-specific, ADR-004): the right operand is not evaluated or type-checked when the left operand decides the result, so `IF x <> 0 AND 100 / x > 5` is safe. Results are still `1`/`0`; `XOR` still evaluates both operands. Programs relying on side effects in a skipped right operand must call it separately.

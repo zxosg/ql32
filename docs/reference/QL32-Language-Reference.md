@@ -361,6 +361,7 @@ These QL/32-specific operations use session-owned devices and buffers `[HARDWARE
 | `LEN` | `LEN(string$)` | Number of UTF-8 code points. | `n% = LEN(name$)` |
 | `LEFT$` | `LEFT$(string$, count)` | First `count` code points. | `prefix$ = LEFT$(name$, 3)` |
 | `RIGHT$` | `RIGHT$(string$, count)` | Last `count` code points. | `suffix$ = RIGHT$(name$, 2)` |
+| `s$(a TO b) =` | `s$(2 TO 4) = "abc"`, `s$(TO 3) = x$`, `s$() = x$` | QL/32-specific slice assignment (ADR-007): replaces the code points `a..b` of a scalar string variable; the new text may have a different length. `s$(n) =` remains array-element assignment; use `s$(n TO n) =` for one character. | `a$(1 TO 5) = "Super"` |
 | `MID$` | `MID$(string$, start[, count])` | One-based string slice; omitted count means through the end. | `part$ = MID$(name$, 2, 4)` |
 | `REPT$` | `REPT$(string$, count)` | Repeats a string the requested number of times. | `bar$ = REPT$("-", 8)` |
 | `CODE` | `CODE(string$)` | Unicode code point of the first character, or zero for empty string. | `c% = CODE("A")` |

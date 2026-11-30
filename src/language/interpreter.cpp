@@ -3044,6 +3044,10 @@ private:
                 error(fn, ("'" + fn.text + "' is a built-in function and cannot be used as a variable name").c_str());
             error(fn, ("function call must be used as a value: '" + fn.text + "' is a built-in function").c_str());
         }
+        if (startsStringSliceAssignment()) {
+            stringSliceAssignment();
+            return;
+        }
         if (check(Kind::Identifier) && (arrays_.find(peek().text) != arrays_.end() || isCurrentParameter(peek().text) ||
                                         assignsToUndeclaredArray()) &&
             tokens_.has(current_ + 1) && tokens_[current_ + 1].kind == Kind::LeftParen) {
@@ -3288,6 +3292,56 @@ private:
             }
         }
         return false;
+    }
+    // `s$(a TO b) = ...` and `s$() = ...` only; `s$(n) = ...` stays an array element.
+    bool startsStringSliceAssignment() {
+        if (!check(Kind::Identifier) || !tokens_.has(current_ + 1) ||
+            tokens_[current_ + 1].kind != Kind::LeftParen)
+            return false;
+        const std::string& name = peek().text;
+        if (name.empty() || name.back() != '$' || isBuiltinName(name) ||
+            arrays_.find(name) != arrays_.end() ||
+            declaredFunctions_.find(name) != declaredFunctions_.end())
+            return false;
+        const std::size_t saved = current_;
+        ++current_;
+        const bool slice = startsStringSlice();
+        current_ = saved;
+        if (!slice) return false;
+        // Skip past the closing parenthesis: only an assignment qualifies.
+        std::size_t i = current_ + 2;
+        for (int depth = 1; tokens_.has(i); ++i) {
+            const Kind kind = tokens_[i].kind;
+            if (kind == Kind::LeftParen) ++depth;
+            else if (kind == Kind::RightParen && --depth == 0) break;
+        }
+        return tokens_.has(i + 1) && tokens_[i + 1].kind == Kind::Equal;
+    }
+    void stringSliceAssignment() {
+        const Token name = advance();
+        rejectKeyConstantName(name);
+        if (constants_.find(name.text) != constants_.end())
+            error(name, "cannot assign to a constant");
+        const Token open = advance();
+        emit(Op::Load, name, 0.0, name.text);
+        Instruction slice{Op::StringSliceSet, 0.0, {}, open.line, open.column()};
+        if (!check(Kind::To) && !check(Kind::RightParen)) {
+            expression();
+            slice.sliceHasStart = true;
+        }
+        if (match(Kind::To)) {
+            if (!check(Kind::RightParen)) {
+                expression();
+                slice.sliceHasEnd = true;
+            }
+        } else if (slice.sliceHasStart || !check(Kind::RightParen)) {
+            error(peek(), "expected TO in string slice assignment");
+        }
+        if (!match(Kind::RightParen)) error(peek(), "expected ')' after string slice");
+        if (!match(Kind::Equal)) error(peek(), "expected '=' after string slice");
+        expression();
+        code_.push_back(std::move(slice));
+        emit(Op::Store, name, 0.0, name.text);
     }
     bool isCurrentLocal(const std::string& name) const {
         const auto definition = definitions_.find(currentDefinitionName_);

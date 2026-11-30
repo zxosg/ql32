@@ -612,7 +612,9 @@ selects one character, and an empty `text$()` selects the whole string. QL/32
 uses start 1 and the string length as the defaults for omitted bounds; an end
 past the length is clipped to the string length. Indices count UTF-8 code
 points. A start outside the string or a reversed range is a runtime error.
-This is a QL/32-defined subset: slice assignment and descriptors on string
+**Slice assignment (ADR-007, QL/32-specific):** `text$(2 TO 4) = "abc"`, `text$(TO 3) = x$`, `text$(5 TO) = x$` and `text$() = x$` replace the selected code points of a scalar string variable with the right-hand string. The replacement may have a different length, so the string shrinks or grows. The range follows the read rules (start and end in range, end clipped to the length, reversed range or start outside the string is a runtime error; an empty string may be assigned whole with `s$() = ...`), the right side must be a string, and the target must not be a constant. A single-index `s$(n) = ...` is an array-element assignment and is unchanged; use `s$(n TO n) = ...` to replace one character. The target may be a local, a global or a `REF` parameter. The replacement happens in place on the existing string, with no intermediate copies of the whole string.
+
+This is a QL/32-defined subset: descriptors on string
 arrays are not yet supported, and SuperBASIC ROM variants differ in omitted
 bound behavior. `LEN(string$)` returns the number of UTF-8 code points in a
 string or string slice. `LEFT$(string$, count)` and `RIGHT$(string$, count)`

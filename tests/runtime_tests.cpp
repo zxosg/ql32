@@ -1408,6 +1408,62 @@ void testReferenceParameters() {
     }
 }
 
+void testStringSliceAssignment() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "a$ = \"Hello World\"\n"
+        "a$(1 TO 5) = \"Super\"\n"
+        "PRINT a$\n"
+        "a$(1 TO 5) = \"Hi\"\n"
+        "PRINT a$\n"
+        "a$(3 TO) = \" there, friend\"\n"
+        "PRINT a$\n"
+        "a$(TO 2) = \"Yo\"\n"
+        "PRINT a$\n"
+        "a$(2 TO 2) = \"\"\n"
+        "PRINT a$\n"
+        "b$ = \"h\xc3\xa9llo\"\n"
+        "b$(2 TO 3) = \"EE\"\n"
+        "PRINT b$; \" \"; LEN(b$)\n"
+        "e$ = \"\"\n"
+        "e$() = \"new\"\n"
+        "PRINT e$\n"
+        "DEFine PROCedure fix(REF s$)\n"
+        "  LOCal t$\n"
+        "  t$ = \"abcdef\"\n"
+        "  t$(2 TO 3) = \"XYZ\"\n"
+        "  s$(1 TO 1) = t$(1 TO 3)\n"
+        "END DEFine fix\n"
+        "c$ = \"-\"\n"
+        "fix c$\n"
+        "PRINT c$\n"
+        "k = 2\n"
+        "d$ = \"12345\"\n"
+        "d$(k TO k + 1) = STR$(k * 10)\n"
+        "PRINT d$\n", output);
+    require(output.str() == "Super World\nHi World\nHi there, friend\nYo there, friend\nY there, friend\n"
+                            "hEElo 5\nnew\naXY\n12045\n",
+            "string slice assignment produced wrong results");
+    for (const char* source : {
+             "a$ = \"abc\"\na$(0 TO 1) = \"x\"\n",
+             "a$ = \"abc\"\na$(2 TO 9) = \"x\"\nPRINT a$\n",
+             "a$ = \"abc\"\na$(3 TO 2) = \"x\"\n",
+             "a$ = \"abc\"\na$(1 TO 2) = 5\n",
+             "CONST k$ = \"abc\"\nk$(1 TO 2) = \"x\"\n",
+             "a$ = \"\"\na$(5 TO 7) = \"x\"\n",
+             "a$ = \"\"\na$(1 TO) = \"x\"\n"}) {
+        ql32::Interpreter bad;
+        bool rejected = false;
+        try { std::ostringstream ignored; bad.execute(source, ignored); }
+        catch (const std::exception&) { rejected = true; }
+        if (std::string(source).find("2 TO 9") != std::string::npos)
+            require(!rejected, "slice end past the string length must clamp");
+        else
+            require(rejected, "invalid string slice assignment was accepted");
+    }
+}
+
 void testShortCircuitLogic() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -2132,6 +2188,7 @@ int main() {
         testSqrtLnExpAtanFunctions();
         testDefaultParameters();
         testReferenceParameters();
+        testStringSliceAssignment();
         testShortCircuitLogic();
         testRandomNumberFunctions();
         testPauseDurationRoundsUpAndResumes();
