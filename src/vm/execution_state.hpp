@@ -19,6 +19,7 @@ namespace ql32::detail {
 
 struct ForRange { double start = 0; double end = 0; double step = 1; bool single = false; };
 struct ForState { std::size_t callDepth = 0; std::vector<ForRange> ranges; std::size_t item = 0; };
+struct RefBinding { std::string parameter; std::string variable; std::size_t frame = static_cast<std::size_t>(-1); };
 struct RuntimeFrame {
     std::size_t selectBase = 0;
     std::size_t passedArguments = 0;
@@ -38,9 +39,11 @@ struct RuntimeFrame {
     std::vector<double> dataReadIndices;
     std::unordered_map<std::string, Value> locals;
     std::unordered_map<std::string, std::string> arrayAliases;
+    std::vector<RefBinding> refBindings;
 };
 struct ArrayReference { std::string name; };
-using StackEntry = std::variant<double, std::string, ArrayReference>;
+struct VariableReference { std::string name; };
+using StackEntry = std::variant<double, std::string, ArrayReference, VariableReference>;
 // Numeric arrays store 8 B doubles; only string arrays pay for std::string.
 struct RuntimeArray {
     std::vector<std::size_t> lengths;

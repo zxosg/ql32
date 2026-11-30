@@ -9,7 +9,7 @@ QL32-LANG update is accepted. Status: `planned` unless noted.
 | 0 | Baseline: build/test status, heap, frame size, call benchmark | – | – | – |
 | 1 | Short-circuit `AND`/`OR` (default) — implemented | QL/32-specific | audit | [ADR-004](../decisions/ADR-004-short-circuit-logic.md) |
 | 2 | Default (optional) procedure parameters — implemented | QL/32-specific | – | ADR pending |
-| 3 | Explicit `REF` scalar parameters | QL/32-specific | 2 (call contract) | ADR pending |
+| 3 | Explicit `REF` scalar parameters | QL/32-specific | 2 (call contract) | ADR-006 — implemented |
 | 4 | Writable string slices (`a$(1 TO 5) = ...`) | SMSQ/E-compatible for equal length; length change QL/32-specific | – | ADR pending |
 | 5 | `&` string concatenation (alongside `+`) | SMSQ/E-compatible (needs reference + test) | – | LANG update |
 | 6 | Invocation-local arrays | QL/32-specific | 3 | ADR pending |

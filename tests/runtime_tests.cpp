@@ -1354,6 +1354,60 @@ void testDefaultParameters() {
     }
 }
 
+void testReferenceParameters() {
+    ql32::Interpreter interpreter;
+    std::ostringstream output;
+    interpreter.execute(
+        "DEFine PROCedure swap(REF a, REF b)\n"
+        "  LOCal t\n"
+        "  t = a\n"
+        "  a = b\n"
+        "  b = t\n"
+        "END DEFine swap\n"
+        "DEFine PROCedure outer(REF p, q)\n"
+        "  LOCal mine\n"
+        "  mine = 1\n"
+        "  swap p, mine\n"
+        "  q = 99\n"
+        "  PRINT p; \" \"; mine\n"
+        "END DEFine outer\n"
+        "DEFine PROCedure addTag(REF s$, t$)\n"
+        "  s$ = s$ + \"#\" + t$\n"
+        "END DEFine addTag\n"
+        "DEFine FuNction bump(REF c%)\n"
+        "  c% = c% + 1\n"
+        "  RETurn c%\n"
+        "END DEFine bump\n"
+        "x = 10: y = 20\n"
+        "swap x, y\n"
+        "PRINT x; \" \"; y\n"
+        "z = 5: w = 6\n"
+        "outer z, w\n"
+        "PRINT z; \" \"; w\n"
+        "n$ = \"id\"\n"
+        "addTag n$, \"7\"\n"
+        "PRINT n$\n"
+        "k% = 1\n"
+        "PRINT bump(k%); \" \"; k%\n"
+        "m% = 5\n"
+        "r% = EVAL(\"bump(m%)\")\n"
+        "PRINT r%; \" \"; m%\n", output);
+    require(output.str() == "20 10\n1 5\n1 6\n" "id#7\n2 2\n" "6 6\n",
+            "REF parameters did not update the caller variables");
+    for (const char* source : {
+             "DEFine PROCedure p(REF a)\nEND DEFine p\np 1\n",
+             "DEFine PROCedure p(REF a)\nEND DEFine p\np 1 + 2\n",
+             "DEFine PROCedure p(REF a)\nEND DEFine p\nDIM v(3)\np v\n",
+             "DEFine PROCedure p(REF a$)\nEND DEFine p\nx = 1\np x\n",
+             "DEFine PROCedure p(REF a = 1)\nEND DEFine p\n"}) {
+        ql32::Interpreter bad;
+        bool rejected = false;
+        try { std::ostringstream ignored; bad.execute(source, ignored); }
+        catch (const std::exception&) { rejected = true; }
+        require(rejected, "invalid REF program was accepted");
+    }
+}
+
 void testShortCircuitLogic() {
     ql32::Interpreter interpreter;
     std::ostringstream output;
@@ -2077,6 +2131,7 @@ int main() {
         testTrigonometricFunctionsUseRadians();
         testSqrtLnExpAtanFunctions();
         testDefaultParameters();
+        testReferenceParameters();
         testShortCircuitLogic();
         testRandomNumberFunctions();
         testPauseDurationRoundsUpAndResumes();
