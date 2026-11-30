@@ -928,9 +928,19 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
         return value;
     };
     auto pop = [&]() -> Value {
-        StackEntry entry = popEntry();
-        if (const auto* number = std::get_if<double>(&entry)) return *number;
-        if (const auto* text = std::get_if<std::string>(&entry)) return *text;
+        if (stack.empty()) throw std::runtime_error("internal VM stack underflow");
+        StackEntry& top = stack.back();
+        if (const auto* number = std::get_if<double>(&top)) {
+            Value result = *number;
+            stack.pop_back();
+            return result;
+        }
+        if (auto* text = std::get_if<std::string>(&top)) {
+            Value result = std::move(*text);
+            stack.pop_back();
+            return result;
+        }
+        stack.pop_back();
         throw std::runtime_error("array reference used outside an array parameter");
     };
     auto pushValue = [&](Value value, bool preserveInteger = false) {
@@ -1223,7 +1233,8 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                 return ExecutionStatus::DebugPaused;
             }
         }
-        const auto& instruction = code.instructionAt(pc++);
+        const auto& instruction = nextInstruction;
+        ++pc;
         activeInstruction = &instruction;
         ++instructionsExecuted;
         ++state.sliceInstructions;
@@ -1269,7 +1280,7 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
             return ExecutionStatus::ProgramStopped;
         case Op::Call: {
             if (state.diagnosticsEnabled && !instruction.builtin) ++state.procedureCalls;
-            const bool scratchArguments = instruction.builtin &&
+            const bool scratchArguments = !instruction.builtin ||
                 isGraphicsCommandName(instruction.name);
             std::vector<StackEntry> ownedArguments;
             if (scratchArguments) state.graphicsArgumentScratch.clear();
@@ -4622,11 +4633,14 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                                                  ": Int32 value out of range");
                 }
             }
-            if (!callFrames.empty() &&
-                callFrames.back().locals.find(instruction.name) != callFrames.back().locals.end())
-                callFrames.back().locals[instruction.name] = std::move(value);
-            else
-                variables_[instruction.name] = std::move(value);
+            if (!callFrames.empty()) {
+                const auto local = callFrames.back().locals.find(instruction.name);
+                if (local != callFrames.back().locals.end()) {
+                    local->second = std::move(value);
+                    break;
+                }
+            }
+            variables_[instruction.name] = std::move(value);
             break;
         }
         case Op::Negate: {

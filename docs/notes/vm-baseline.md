@@ -38,6 +38,20 @@ A 10,000-element `%` array therefore costs 80 kB payload; Int32 storage
 
 Flat frame locals cut the procedure-calls workload by about 16% (47 → 40 ms for 20,000 calls). Per-instruction dispatch is now the dominant cost.
 
+## Dispatch investigation
+
+Sampling profilers are unavailable here, so a gprof build and A/B timing were used (Release, 3,000,000 iterations):
+
+| Workload | Before | After |
+| --- | --- | --- |
+| global loop `total = total + i` | 0.82 s | 0.77 s |
+| same loop inside a procedure | 0.70 s | 0.59 s |
+| 3,000,000 procedure calls | 5.6 s | 4.8 s |
+
+Changes: one instruction fetch per step instead of two, a single local lookup in `Store`, `pop()` moves strings instead of copying them, and user-procedure calls reuse the argument scratch vector. Roughly 10–15% overall.
+
+Remaining cost is spread out rather than concentrated: about 25–30 ns per instruction, with string-keyed hashing for globals and `FOR` state (`std::map`), `Value` copies through the variant, and per-step checks. The next meaningful gains need slot-indexed variables (including globals) and a cheaper `FOR` state, not further micro-tuning.
+
 ## Targets for items 7 and 8
 
 - Item 7: no hash lookups or per-local heap nodes on call; call cost at least halved in the procedure-calls workload; `RuntimeFrame` smaller than 320 B.
