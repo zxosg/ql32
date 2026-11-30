@@ -5,7 +5,7 @@ endif()
 file(READ "${EXPECTED_STDOUT_FILE}" expected_stdout)
 file(READ "${EXPECTED_STDERR_FILE}" expected_stderr)
 
-if(TEST_NAME STREQUAL "cli_file" OR TEST_NAME STREQUAL "cli_language_slice" OR TEST_NAME STREQUAL "cli_roadmap_features" OR TEST_NAME STREQUAL "cli_exec_statements")
+if(TEST_NAME STREQUAL "cli_file" OR TEST_NAME STREQUAL "cli_language_slice" OR TEST_NAME STREQUAL "cli_roadmap_features" OR TEST_NAME STREQUAL "cli_exec_statements" OR TEST_NAME STREQUAL "cli_array_views")
   execute_process(
     COMMAND "${QL32_EXECUTABLE}" --console "${SOURCE_FILE}"
     RESULT_VARIABLE actual_exit_code
