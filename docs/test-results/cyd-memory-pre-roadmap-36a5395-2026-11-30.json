@@ -1,0 +1,1438 @@
+{
+  "schema": "ql32-memory-test-v2",
+  "board_profile": "esp32_2432s028",
+  "firmware_revision": "base-36a5395",
+  "started_at": "2026-11-30T16:56:25.902064+00:00",
+  "cycles": 5,
+  "metrics": [
+    "FREE(0): total",
+    "FREE(1): largest block",
+    "FREE(2): free block count"
+  ],
+  "cases": [
+    {
+      "name": "array",
+      "repetitions": [
+        {
+          "repetition": 1,
+          "task_id": 2,
+          "before": {
+            "total": 167820,
+            "largest": 110580,
+            "blocks": 18
+          },
+          "active_report": {
+            "total": 161660,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "released_report": null,
+          "during": {
+            "total": 157056,
+            "largest": 110580,
+            "blocks": 18
+          },
+          "after_cancel": {
+            "total": 167648,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "after_reap": {
+            "total": 167668,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "after": {
+            "total": 167672,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "task_record_recovery_bytes": 20,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 6160,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -248,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 2\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 2,
+          "task_id": 3,
+          "before": {
+            "total": 167668,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "active_report": {
+            "total": 161612,
+            "largest": 110580,
+            "blocks": 20
+          },
+          "released_report": null,
+          "during": {
+            "total": 157008,
+            "largest": 110580,
+            "blocks": 17
+          },
+          "after_cancel": {
+            "total": 167648,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "after_reap": {
+            "total": 167668,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "after": {
+            "total": 167672,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "task_record_recovery_bytes": 20,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 6056,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -248,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 3\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 3,
+          "task_id": 4,
+          "before": {
+            "total": 167668,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "active_report": {
+            "total": 161612,
+            "largest": 110580,
+            "blocks": 20
+          },
+          "released_report": null,
+          "during": {
+            "total": 157008,
+            "largest": 110580,
+            "blocks": 17
+          },
+          "after_cancel": {
+            "total": 167648,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "after_reap": {
+            "total": 167668,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "after": {
+            "total": 167672,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "task_record_recovery_bytes": 20,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 6056,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -248,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 4\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 4,
+          "task_id": 5,
+          "before": {
+            "total": 167668,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "active_report": {
+            "total": 161612,
+            "largest": 110580,
+            "blocks": 20
+          },
+          "released_report": null,
+          "during": {
+            "total": 157008,
+            "largest": 110580,
+            "blocks": 17
+          },
+          "after_cancel": {
+            "total": 167648,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "after_reap": {
+            "total": 167668,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "after": {
+            "total": 167672,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "task_record_recovery_bytes": 20,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 6056,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -248,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 5\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 5,
+          "task_id": 6,
+          "before": {
+            "total": 167668,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "active_report": {
+            "total": 161612,
+            "largest": 110580,
+            "blocks": 20
+          },
+          "released_report": null,
+          "during": {
+            "total": 157008,
+            "largest": 110580,
+            "blocks": 17
+          },
+          "after_cancel": {
+            "total": 167648,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "after_reap": {
+            "total": 167668,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "after": {
+            "total": 167672,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "task_record_recovery_bytes": 20,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 6056,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -248,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 6\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        }
+      ],
+      "post_run_total_drift": 0
+    },
+    {
+      "name": "channel",
+      "repetitions": [
+        {
+          "repetition": 1,
+          "task_id": 7,
+          "before": {
+            "total": 167648,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "active_report": {
+            "total": 160736,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "released_report": {
+            "total": 165300,
+            "largest": 110580,
+            "blocks": 22
+          },
+          "during": {
+            "total": 161052,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "after_cancel": {
+            "total": 167564,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after_reap": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after": {
+            "total": 167580,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "task_record_recovery_bytes": 8,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 6912,
+          "release_recovered": true,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -340,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 7\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 2,
+          "task_id": 8,
+          "before": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "active_report": {
+            "total": 160752,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "released_report": {
+            "total": 165312,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "during": {
+            "total": 161020,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "after_cancel": {
+            "total": 167564,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after_reap": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after": {
+            "total": 167580,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "task_record_recovery_bytes": 8,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 6820,
+          "release_recovered": true,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -340,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 8\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 3,
+          "task_id": 9,
+          "before": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "active_report": {
+            "total": 160752,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "released_report": {
+            "total": 165312,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "during": {
+            "total": 161020,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "after_cancel": {
+            "total": 167564,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after_reap": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after": {
+            "total": 167580,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "task_record_recovery_bytes": 8,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 6820,
+          "release_recovered": true,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -340,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 9\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 4,
+          "task_id": 10,
+          "before": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "active_report": {
+            "total": 160752,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "released_report": {
+            "total": 165312,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "during": {
+            "total": 161020,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "after_cancel": {
+            "total": 167564,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after_reap": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after": {
+            "total": 167580,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "task_record_recovery_bytes": 8,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 6820,
+          "release_recovered": true,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -340,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 10\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 5,
+          "task_id": 11,
+          "before": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "active_report": {
+            "total": 160752,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "released_report": {
+            "total": 165312,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "during": {
+            "total": 161020,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "after_cancel": {
+            "total": 167564,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after_reap": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after": {
+            "total": 167580,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "task_record_recovery_bytes": 8,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 6820,
+          "release_recovered": true,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -340,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 11\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        }
+      ],
+      "post_run_total_drift": 0
+    },
+    {
+      "name": "graphics",
+      "repetitions": [
+        {
+          "repetition": 1,
+          "task_id": 12,
+          "before": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "active_report": {
+            "total": 155356,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "released_report": {
+            "total": 165248,
+            "largest": 110580,
+            "blocks": 25
+          },
+          "during": {
+            "total": 160956,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_cancel": {
+            "total": 167556,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after_reap": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "task_record_recovery_bytes": 12,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 12212,
+          "release_recovered": true,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -348,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 12\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 2,
+          "task_id": 13,
+          "before": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "active_report": {
+            "total": 155356,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "released_report": {
+            "total": 165248,
+            "largest": 110580,
+            "blocks": 25
+          },
+          "during": {
+            "total": 160956,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_cancel": {
+            "total": 167556,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after_reap": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "task_record_recovery_bytes": 12,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 12212,
+          "release_recovered": true,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -348,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 13\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 3,
+          "task_id": 14,
+          "before": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "active_report": {
+            "total": 155356,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "released_report": {
+            "total": 165248,
+            "largest": 110580,
+            "blocks": 25
+          },
+          "during": {
+            "total": 160956,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_cancel": {
+            "total": 167556,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after_reap": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "task_record_recovery_bytes": 12,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 12212,
+          "release_recovered": true,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -348,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 14\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 4,
+          "task_id": 15,
+          "before": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "active_report": {
+            "total": 155356,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "released_report": {
+            "total": 165248,
+            "largest": 110580,
+            "blocks": 25
+          },
+          "during": {
+            "total": 160956,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_cancel": {
+            "total": 167556,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after_reap": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "task_record_recovery_bytes": 12,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 12212,
+          "release_recovered": true,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -348,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 15\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 5,
+          "task_id": 16,
+          "before": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "active_report": {
+            "total": 155356,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "released_report": {
+            "total": 165248,
+            "largest": 110580,
+            "blocks": 25
+          },
+          "during": {
+            "total": 160956,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_cancel": {
+            "total": 167556,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after_reap": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "after": {
+            "total": 167572,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "task_record_recovery_bytes": 12,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 12212,
+          "release_recovered": true,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -348,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 16\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        }
+      ],
+      "post_run_total_drift": 0
+    },
+    {
+      "name": "debugger",
+      "repetitions": [
+        {
+          "repetition": 1,
+          "task_id": 17,
+          "before": {
+            "total": 167568,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "active_report": {
+            "total": 163376,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "released_report": null,
+          "during": {
+            "total": 158628,
+            "largest": 110580,
+            "blocks": 31
+          },
+          "after_cancel": {
+            "total": 167508,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "after_reap": {
+            "total": 167536,
+            "largest": 110580,
+            "blocks": 28
+          },
+          "after": {
+            "total": 167528,
+            "largest": 110580,
+            "blocks": 25
+          },
+          "task_record_recovery_bytes": 28,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 4192,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -392,
+            "largest": 0
+          },
+          "debugger_output": "DEBUG 17\r\n> WATCH n\r\n> STATS\r\n> STEP\r\n> WHERE\r\n> DEBUG CONTINUE\r\n> ",
+          "cleanup_output": "KILL 17\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 2,
+          "task_id": 18,
+          "before": {
+            "total": 167536,
+            "largest": 110580,
+            "blocks": 28
+          },
+          "active_report": {
+            "total": 163292,
+            "largest": 110580,
+            "blocks": 23
+          },
+          "released_report": null,
+          "during": {
+            "total": 158564,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "after_cancel": {
+            "total": 167504,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "after_reap": {
+            "total": 167508,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "after": {
+            "total": 167536,
+            "largest": 110580,
+            "blocks": 29
+          },
+          "task_record_recovery_bytes": 4,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 4244,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -384,
+            "largest": 0
+          },
+          "debugger_output": "DEBUG 18\r\n> WATCH n\r\n> STATS\r\n> STEP\r\n> WHERE\r\n> DEBUG CONTINUE\r\n> ",
+          "cleanup_output": "KILL 18\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 3,
+          "task_id": 19,
+          "before": {
+            "total": 167508,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "active_report": {
+            "total": 163312,
+            "largest": 110580,
+            "blocks": 28
+          },
+          "released_report": null,
+          "during": {
+            "total": 158580,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_cancel": {
+            "total": 167500,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "after_reap": {
+            "total": 167512,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "after": {
+            "total": 167540,
+            "largest": 110580,
+            "blocks": 28
+          },
+          "task_record_recovery_bytes": 12,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 4196,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -380,
+            "largest": 0
+          },
+          "debugger_output": "DEBUG 19\r\n> WATCH n\r\n> STATS\r\n> STEP\r\n> WHERE\r\n> DEBUG CONTINUE\r\n> ",
+          "cleanup_output": "KILL 19\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 4,
+          "task_id": 20,
+          "before": {
+            "total": 167512,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "active_report": {
+            "total": 163292,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "released_report": null,
+          "during": {
+            "total": 158572,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "after_cancel": {
+            "total": 167504,
+            "largest": 110580,
+            "blocks": 25
+          },
+          "after_reap": {
+            "total": 167512,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "after": {
+            "total": 167540,
+            "largest": 110580,
+            "blocks": 28
+          },
+          "task_record_recovery_bytes": 8,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 4220,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -380,
+            "largest": 0
+          },
+          "debugger_output": "DEBUG 20\r\n> WATCH n\r\n> STATS\r\n> STEP\r\n> WHERE\r\n> DEBUG CONTINUE\r\n> ",
+          "cleanup_output": "KILL 20\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 5,
+          "task_id": 21,
+          "before": {
+            "total": 167512,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "active_report": {
+            "total": 163288,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "released_report": null,
+          "during": {
+            "total": 158576,
+            "largest": 110580,
+            "blocks": 21
+          },
+          "after_cancel": {
+            "total": 167488,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_reap": {
+            "total": 167492,
+            "largest": 110580,
+            "blocks": 25
+          },
+          "after": {
+            "total": 167520,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "task_record_recovery_bytes": 4,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 4224,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -400,
+            "largest": 0
+          },
+          "debugger_output": "DEBUG 21\r\n> WATCH n\r\n> STATS\r\n> STEP\r\n> WHERE\r\n> DEBUG CONTINUE\r\n> ",
+          "cleanup_output": "KILL 21\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        }
+      ],
+      "post_run_total_drift": -8
+    },
+    {
+      "name": "combined",
+      "repetitions": [
+        {
+          "repetition": 1,
+          "task_id": 22,
+          "before": {
+            "total": 167492,
+            "largest": 110580,
+            "blocks": 25
+          },
+          "active_report": {
+            "total": 145784,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "released_report": {
+            "total": 160248,
+            "largest": 110580,
+            "blocks": 31
+          },
+          "during": {
+            "total": 155632,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "after_cancel": {
+            "total": 167540,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_reap": {
+            "total": 167544,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after": {
+            "total": 167576,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "task_record_recovery_bytes": 4,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 21708,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -344,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 22\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 2,
+          "task_id": 23,
+          "before": {
+            "total": 167544,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "active_report": {
+            "total": 145848,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "released_report": {
+            "total": 160324,
+            "largest": 110580,
+            "blocks": 34
+          },
+          "during": {
+            "total": 155708,
+            "largest": 110580,
+            "blocks": 33
+          },
+          "after_cancel": {
+            "total": 167540,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_reap": {
+            "total": 167544,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after": {
+            "total": 167576,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "task_record_recovery_bytes": 4,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 21696,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -344,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 23\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 3,
+          "task_id": 24,
+          "before": {
+            "total": 167544,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "active_report": {
+            "total": 145848,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "released_report": {
+            "total": 160324,
+            "largest": 110580,
+            "blocks": 34
+          },
+          "during": {
+            "total": 155708,
+            "largest": 110580,
+            "blocks": 33
+          },
+          "after_cancel": {
+            "total": 167540,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_reap": {
+            "total": 167544,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after": {
+            "total": 167576,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "task_record_recovery_bytes": 4,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 21696,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -344,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 24\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 4,
+          "task_id": 25,
+          "before": {
+            "total": 167544,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "active_report": {
+            "total": 145848,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "released_report": {
+            "total": 160324,
+            "largest": 110580,
+            "blocks": 34
+          },
+          "during": {
+            "total": 155708,
+            "largest": 110580,
+            "blocks": 33
+          },
+          "after_cancel": {
+            "total": 167540,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_reap": {
+            "total": 167544,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after": {
+            "total": 167576,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "task_record_recovery_bytes": 4,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 21696,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -344,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 25\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        },
+        {
+          "repetition": 5,
+          "task_id": 26,
+          "before": {
+            "total": 167544,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "active_report": {
+            "total": 145848,
+            "largest": 110580,
+            "blocks": 26
+          },
+          "released_report": {
+            "total": 160324,
+            "largest": 110580,
+            "blocks": 34
+          },
+          "during": {
+            "total": 155708,
+            "largest": 110580,
+            "blocks": 33
+          },
+          "after_cancel": {
+            "total": 167540,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after_reap": {
+            "total": 167544,
+            "largest": 110580,
+            "blocks": 24
+          },
+          "after": {
+            "total": 167576,
+            "largest": 110580,
+            "blocks": 27
+          },
+          "task_record_recovery_bytes": 4,
+          "cancelled_result_status": "REAPED",
+          "task_count_after_cancel": 1,
+          "task_count_after_reap": 1,
+          "active_total_drop": 21696,
+          "release_recovered": null,
+          "recovered_total": true,
+          "recovered_largest_block": true,
+          "idle_baseline_delta": {
+            "total": -344,
+            "largest": 0
+          },
+          "debugger_output": null,
+          "cleanup_output": "KILL 26\r\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> TASKS #serial_probe\r\nSLICE 128 instructions\n1 SUPERVISOR P=4 RUNNABLE\n> PRINT #serial_probe,\"TASKCOUNT|\";GETTASK(0)\r\nTASKCOUNT|1\n> "
+        }
+      ],
+      "post_run_total_drift": 0
+    }
+  ],
+  "warnings": [],
+  "passed": true,
+  "baseline": {
+    "warmup": [
+      {
+        "total": 167920,
+        "largest": 110580,
+        "blocks": 18
+      },
+      {
+        "total": 167920,
+        "largest": 110580,
+        "blocks": 18
+      },
+      {
+        "total": 167920,
+        "largest": 110580,
+        "blocks": 18
+      }
+    ],
+    "samples": [
+      {
+        "total": 167920,
+        "largest": 110580,
+        "blocks": 18
+      },
+      {
+        "total": 167920,
+        "largest": 110580,
+        "blocks": 18
+      },
+      {
+        "total": 167920,
+        "largest": 110580,
+        "blocks": 18
+      },
+      {
+        "total": 167920,
+        "largest": 110580,
+        "blocks": 18
+      },
+      {
+        "total": 167920,
+        "largest": 110580,
+        "blocks": 18
+      }
+    ],
+    "median": {
+      "total": 167920,
+      "largest": 110580,
+      "blocks": 18
+    },
+    "idle_spread_bytes": 0,
+    "recovery_tolerance_bytes": 2048
+  },
+  "restart_check": {
+    "warmup": [
+      {
+        "total": 167892,
+        "largest": 110580,
+        "blocks": 18
+      },
+      {
+        "total": 167892,
+        "largest": 110580,
+        "blocks": 18
+      },
+      {
+        "total": 167892,
+        "largest": 110580,
+        "blocks": 18
+      }
+    ],
+    "samples": [
+      {
+        "total": 167808,
+        "largest": 110580,
+        "blocks": 19
+      },
+      {
+        "total": 167808,
+        "largest": 110580,
+        "blocks": 19
+      },
+      {
+        "total": 167808,
+        "largest": 110580,
+        "blocks": 19
+      },
+      {
+        "total": 167808,
+        "largest": 110580,
+        "blocks": 19
+      },
+      {
+        "total": 167808,
+        "largest": 110580,
+        "blocks": 19
+      }
+    ],
+    "median": {
+      "total": 167808,
+      "largest": 110580,
+      "blocks": 19
+    },
+    "recovered_total": true,
+    "recovered_largest_block": true
+  },
+  "finished_at": "2026-11-30T16:57:10.728650+00:00"
+}
