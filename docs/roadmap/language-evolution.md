@@ -20,6 +20,14 @@ QL32-LANG update is accepted. Status: `planned` unless noted.
 | 11 | Task messaging | QL/32-specific | – | ADR pending |
 | 12 | One-dimensional array views | QL/32-specific | 7, 8 | later |
 
+## Debug bar follow-ups
+
+User-defined layout (`DEBUGBAR "%free ..."`) is implemented; remaining ideas (all QL/32-specific):
+
+- Accept the format form from BASIC programs and from `TASK` with `KTaskSupervisor` (currently `ON|OFF` only).
+- Task names (`%taskname`) in addition to task numbers; name for `%music`.
+- Per-board default layouts and a persisted layout setting.
+
 ## Per-item definition of done
 
 - Spec updated (QL32-LANG-001/002 and language reference).

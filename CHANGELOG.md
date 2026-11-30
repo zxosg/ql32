@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a user-defined debug bar (QL/32-specific): `DEBUGBAR "%free %max %task/%tasks %uptime"` (supervisor shell). Keywords: `%free %max %blocks %min %task %tasks %uptime %clock %cpuload %diskaccess %music %late`; `%music` shows `MUS:n`, the number of the task owning the music stream; `%task` is the focused task number (follows alt-tab), `%cpuload` is the scheduler busy percentage. `DEBUGBAR DEFAULT` restores the standard layout. The layout is built by one portable formatter shared by all boards.
 - VM: fewer copies per instruction (single fetch, move-based pop, single-lookup store, reused call-argument scratch); about 10–15% faster, no behaviour change.
 - VM: call frames store locals in a flat vector instead of a hash map (internal, ADR-010); about 16% faster procedure calls.
 - Added a `procedure calls` VM benchmark and a recorded VM baseline (`docs/notes/vm-baseline.md`) ahead of slot-indexed locals and typed arrays.

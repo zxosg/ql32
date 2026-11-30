@@ -33,6 +33,8 @@ public:
     virtual std::uint64_t lengthMs() const noexcept { return 0; }
     virtual std::string title() const { return {}; }
     virtual void stopSession(MusicSessionId session) noexcept = 0;
+    // Session that owns the audio stream while sound is playing or paused; 0 when idle.
+    virtual MusicSessionId owner() const noexcept { return 0; }
 };
 
 } // namespace ql32::runtime

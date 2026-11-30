@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ql32/graphics/font.hpp"
+#include "ql32/runtime/debugbar.hpp"
 
 #include <cstdint>
 #include <algorithm>
@@ -360,6 +361,14 @@ public:
         throw std::runtime_error("debug overlay unsupported");
     }
     virtual bool debugOverlayEnabled() const noexcept { return false; }
+    virtual bool setDebugOverlayFormat(const std::string&, std::string& error) {
+        error = "debug overlay unsupported";
+        return false;
+    }
+    virtual const runtime::debugbar::Format& debugOverlayFormat() const {
+        static const runtime::debugbar::Format unsupported;
+        return unsupported;
+    }
     // Backlight level 0..255, or -1 when the display backlight is fixed.
     virtual int backlightLevel() const { return -1; }
     virtual bool setBacklightLevel(std::uint8_t) { return false; }

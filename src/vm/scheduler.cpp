@@ -402,6 +402,21 @@ bool SessionScheduler::focusNextTask() {
     return true;
 }
 
+std::size_t SessionScheduler::musicTaskNumber() const noexcept {
+    const auto owner = services_.music ? services_.music->owner() : 0;
+    if (owner == 0) return 0;
+    std::size_t number = 0;
+    for (const auto& current : tasks_) {
+        if (current->status == TaskStatus::Completed ||
+            current->status == TaskStatus::Failed ||
+            current->status == TaskStatus::Cancelled)
+            continue;
+        ++number;
+        if (current->id == owner) return number;
+    }
+    return 0;
+}
+
 std::size_t SessionScheduler::focusedTaskNumber() const noexcept {
     std::size_t number = 0;
     for (const auto& current : tasks_) {
