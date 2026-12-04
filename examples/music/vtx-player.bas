@@ -1,6 +1,6 @@
-REM Copy examples/music/Bosconia1.vtx to the SD card root first.
+REM Copy a music file with redistribution rights to the SD card root first.
 REM QL/32-specific VTX/AY music playback on the Olimex VGA profile.
-MUSIC PLAY "SDC:/Bosconia1.vtx"
+MUSIC PLAY "SDC:/my-song.vtx"
 PAUSE 5000
 MUSIC STATUS
 MUSIC PAUSE

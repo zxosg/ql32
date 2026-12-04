@@ -14,3 +14,17 @@
 
 # Local MOD qualification downloads
 /test-fixtures/mod/
+
+# Music sample files are local-only until redistribution rights are documented
+/examples/music/**/*.vtx
+/examples/music/**/*.pt3
+/examples/music/**/*.sqt
+/examples/music/**/*.ym
+/examples/music/**/*.wav
+/examples/music/**/*.mod
+/examples/music/**/*.VTX
+/examples/music/**/*.PT3
+/examples/music/**/*.SQT
+/examples/music/**/*.YM
+/examples/music/**/*.WAV
+/examples/music/**/*.MOD
