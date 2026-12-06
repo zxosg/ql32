@@ -937,6 +937,12 @@ uses function syntax in expressions: `MUSIC STATE()` (0 stopped or finished,
 0 when the length is unknown, as for PT3, SQT, and MOD; `POS` is the elapsed playing
 time for every format, and for PT3/SQT it keeps counting through loops), `MUSIC VOLUME()`
 (0..255) and `MUSIC TITLE$()` (song title from VTX, YM, or MOD metadata, else empty).
+`MUSIC VOICES()` returns the number of tracked voices of the current song (3 for AY
+formats, 4 for MOD, 0 when stopped or no song) and `MUSIC LEVEL(n)` the peak level
+`0..15` of voice `n` (`1..VOICES()`) in the last rendered audio block, before the
+global `VOLUME`; it is 0 for an out-of-range `n`, while paused, and while only a
+`BEEP`/`MUSIC TEST` tone plays. `n` must be an integer. Both are QL/32-specific and need
+a music service (otherwise a service-unavailable error, like the other readbacks).
 A program detects the end of a song by `MUSIC STATE() = 0`; a song with a
 loop point repeats indefinitely, so its `STATE()` stays 1 and `POS()` falls
 back at each repeat. Without a music
@@ -1003,7 +1009,8 @@ and `ERRX$` returns contextual detail for the current task error. Error code 0
 means no error; positive codes are stable QL/32 codes, with no SMSQ/E numeric
 compatibility claim.
 
-`MUSIC PLAY "path"` selects the decoder from file content: VTX, or Atari ST / Amstrad
+`MUSIC PLAY "path"` selects the decoder from file content: VTX, compiled Sound Tracker
+(STC, below), or Atari ST / Amstrad
 YM (QL/32-specific player; LHA-wrapped `-lh5-`/`-lh0-` level-0 or raw). YM2!, YM3!,
 YM3b, YM5! and YM6! are supported, including YM5/YM6 effects: SID voice, digi-drum
 (8-bit unsigned/signed or 4-bit), sync-buzzer, and sinus-SID (approximation: 16-step
@@ -1543,6 +1550,25 @@ list unless pattern commands direct playback elsewhere; a backward position
 jump repeats indefinitely. A sample that declares more data than the file
 contains, or a loop beyond the sample, is clamped. The module header
 supplies `MUSIC TITLE$()`, and `MUSIC LEN()` returns zero.
+
+MOD effects supported (QL/32-specific subset, adapted from PatiSonic, MIT; see
+`THIRD_PARTY_NOTICES.md`): arpeggio `0xy`, slide up/down `1xx`/`2xx`, tone portamento
+`3xx`, vibrato `4xy`, volume slides `5xy`/`6xy`/`Axy`, sample offset `9xx`, position
+jump `Bxx`, set volume `Cxx`, pattern break `Dxx`, speed/tempo `Fxx`, and extended
+`E1x`/`E2x` fine slides, `E6x` pattern loop, `E9x` retrigger, `EAx`/`EBx` fine volume,
+`ECx` note cut, `EDx` note delay, `EEx` pattern delay. No SMSQ/E or ProTracker
+conformance claim is made; tick timing follows the PAL ProTracker model (50 Hz at
+tempo 125). Vibrato/tremolo waveform selection, `E3x`-`E5x`, `E7x`, `E8x`, `EFx`,
+and `7xy` are ignored.
+
+**STC (compiled Sound Tracker v1.x, QL/32-specific).** One AY chip, three voices,
+50 Hz tick, 1.7734 MHz clock, up to 65535 bytes. The format has no signature, so
+`MUSIC PLAY` recognises it from a consistent header (tempo byte, position, ornament
+and pattern table offsets with 99-byte samples and 33-byte ornaments); STC is tried
+before SQT. The format and renderer follow the ZXTune description cited in
+`THIRD_PARTY_NOTICES.md` via PatiSonic. Playback ends at the end of the position
+list (no loop). **No real STC file has been played yet**: the decoder is host-tested
+only with a synthetic module.
 
 | Statement | Effect |
 | --- | --- |

@@ -13,6 +13,7 @@ public:
         player_.render(samples, count);
     }
     bool playing() const noexcept override { return player_.playing(); }
+    VoiceActivity voiceActivity() const noexcept override { return player_.voiceActivity(); }
     std::shared_ptr<AudioPrefetcher> prefetcher() const override { return player_.prefetcher(); }
     std::uint32_t positionMs() const noexcept override {
         return static_cast<std::uint32_t>(player_.framePosition() * 1000ULL / hz());

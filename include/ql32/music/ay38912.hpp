@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ql32/music/voice_activity.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -21,11 +23,15 @@ public:
     // Sync-buzzer: restart the envelope with an explicit shape without changing register 13.
     void restartEnvelopeShape(std::uint8_t shape) noexcept { restartEnvelope(shape); }
     std::int16_t renderSample() noexcept;
+    // Peak level per voice since clearVoiceActivity(); counts only voices that sound.
+    void clearVoiceActivity() noexcept { activity_.levels.fill(0); }
+    VoiceActivity voiceActivity() const noexcept { return activity_; }
 
 private:
     void restartEnvelope(std::uint8_t shape) noexcept;
     void updateSteps() noexcept;
     std::int32_t renderTick() noexcept;
+    VoiceActivity activity_{3, {}};
     std::uint32_t clockHz_ = 1773400;
     std::uint32_t sampleRate_ = 22050;
     std::array<std::uint8_t, 14> registers_{};

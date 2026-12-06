@@ -653,6 +653,15 @@ std::uint64_t MusicService::lengthMs() const noexcept {
     return result;
 }
 
+music::VoiceActivity MusicService::voiceActivity() const noexcept {
+    impl_->lock();
+    const auto* song = impl_->mixer.source(music::Mixer::Music);
+    music::VoiceActivity result = song ? song->voiceActivity() : music::VoiceActivity{};
+    if (impl_->playbackState != runtime::MusicPlaybackState::Playing) result.levels.fill(0);
+    impl_->unlock();
+    return result;
+}
+
 std::string MusicService::title() const {
     impl_->lock();
     const auto* song = impl_->mixer.source(music::Mixer::Music);

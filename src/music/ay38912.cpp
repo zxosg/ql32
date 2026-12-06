@@ -142,6 +142,8 @@ std::int32_t Ay38912::renderTick() noexcept {
         const std::uint8_t level = levelOverride_[channel] >= 0
             ? static_cast<std::uint8_t>(levelOverride_[channel] & 0x0f)
             : ((volume & 0x10) != 0 ? envelopeLevel_ : volume & 0x0f);
+        if (tone && noise)
+            activity_.levels[channel] = std::max(activity_.levels[channel], level);
         const std::int32_t amplitude = Amplitude[level];
         if (amplitude != 0)
             mixed += tone && noise

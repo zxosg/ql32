@@ -43,6 +43,7 @@ public:
     runtime::MusicPlaybackState state() const noexcept override;
     std::uint64_t positionMs() const noexcept override;
     std::uint64_t lengthMs() const noexcept override;
+    music::VoiceActivity voiceActivity() const noexcept override;
     std::string title() const override;
     void stopSession(runtime::MusicSessionId session) noexcept override;
     runtime::MusicSessionId owner() const noexcept override;

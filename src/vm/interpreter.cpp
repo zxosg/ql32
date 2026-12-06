@@ -2597,6 +2597,17 @@ ExecutionStatus Interpreter::runExecutionBody(std::ostream& output,
                     if (instruction.name == "MUSIC.TITLE$") pushValue(music_->title());
                     else if (instruction.name == "MUSIC.STATE") pushValue(static_cast<double>(
                         static_cast<int>(music_->state())));
+                    else if (instruction.name == "MUSIC.VOICES")
+                        pushValue(static_cast<double>(music_->voiceActivity().count));
+                    else if (instruction.name == "MUSIC.LEVEL") {
+                        const auto* voice = std::get_if<double>(&arguments[0]);
+                        if (!voice || !std::isfinite(*voice) || std::trunc(*voice) != *voice)
+                            runtimeError(instruction, "MUSIC LEVEL requires an integer voice number");
+                        const auto activity = music_->voiceActivity();
+                        pushValue(*voice >= 1 && *voice <= activity.count
+                            ? static_cast<double>(activity.levels[static_cast<std::size_t>(*voice) - 1])
+                            : 0.0);
+                    }
                     else if (kind == 'P') pushValue(static_cast<double>(music_->positionMs()));
                     else if (kind == 'L') pushValue(static_cast<double>(music_->lengthMs()));
                     else pushValue(static_cast<double>(music_->volume()));

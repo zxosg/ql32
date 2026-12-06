@@ -22,6 +22,7 @@ public:
     explicit YmPlayer(YmSong song, std::uint32_t sampleRate = DefaultSampleRate);
     void render(std::int16_t* samples, std::size_t count) noexcept;
     bool playing() const noexcept { return playing_; }
+    VoiceActivity voiceActivity() const noexcept { return ay_.voiceActivity(); }
     std::size_t framePosition() const noexcept { return frame_; }
     std::size_t frameCount() const noexcept { return song_.frameCount(); }
     const YmMetadata& metadata() const noexcept { return song_.metadata(); }
@@ -81,6 +82,7 @@ public:
         player_.render(samples, count);
     }
     bool playing() const noexcept override { return player_.playing(); }
+    VoiceActivity voiceActivity() const noexcept override { return player_.voiceActivity(); }
     std::shared_ptr<AudioPrefetcher> prefetcher() const override { return player_.prefetcher(); }
     std::uint32_t positionMs() const noexcept override {
         return static_cast<std::uint32_t>(player_.framePosition() * 1000ULL / hz());

@@ -103,6 +103,7 @@ public:
     Pt3Player& operator=(const Pt3Player&) = delete;
     void render(std::int16_t* samples, std::size_t count) noexcept;
     bool playing() const noexcept { return playing_; }
+    VoiceActivity voiceActivity() const noexcept { return ay_.voiceActivity(); }
     std::size_t loopCount() const noexcept { return engine_.loopCount(); }
 
 private:
@@ -125,6 +126,7 @@ public:
         rendered_ += count;
     }
     bool playing() const noexcept override { return player_.playing(); }
+    VoiceActivity voiceActivity() const noexcept override { return player_.voiceActivity(); }
     // Elapsed playing time; the length of a PT3 is not known in advance.
     std::uint32_t positionMs() const noexcept override {
         return static_cast<std::uint32_t>(rendered_ * 1000ULL / sampleRate_);

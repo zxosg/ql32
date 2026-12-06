@@ -18,6 +18,7 @@ public:
     void setPaused(bool paused) noexcept { paused_ = paused; }
     bool playing() const noexcept { return playing_; }
     bool paused() const noexcept { return paused_; }
+    VoiceActivity voiceActivity() const noexcept { return ay_.voiceActivity(); }
     std::size_t framePosition() const noexcept { return framePosition_; }
     std::size_t frameCount() const noexcept { return song_.frameCount(); }
     const VtxMetadata& metadata() const noexcept { return song_.metadata(); }

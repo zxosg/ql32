@@ -240,7 +240,8 @@ constexpr std::string_view builtinFunctions[] = {
     "RND", "RGB", "MODE", "CPUFREQ", "INSTR", "MIN", "MAX", "CLAMP", "TICKS", "TIMER", "BRIGHTNESS", "ARG$",
     "MSGRECV$", "MSGCOUNT", "MYTASK",
     "ABS", "SGN", "FILETYPE", "FSIZE", "FILENAME$", "FILEDIR$", "FILEEXT$", "FILEBASE$",
-    "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$"
+    "MUSIC.STATE", "MUSIC.POS", "MUSIC.LEN", "MUSIC.VOLUME", "MUSIC.TITLE$",
+    "MUSIC.VOICES", "MUSIC.LEVEL"
 };
 
 constexpr std::string_view shellHelpCommands[] = {
@@ -535,7 +536,8 @@ std::pair<std::size_t, bool> builtinSignature(const Instruction& instruction) {
     if (instruction.name == "TICKS" || instruction.name == "TIMER" || instruction.name == "ARG$" ||
         instruction.name == "MSGRECV$" || instruction.name == "MSGCOUNT" || instruction.name == "MYTASK" ||
         (instruction.name == "BRIGHTNESS" && instruction.expectsValue) ||
-        instruction.name.str().rfind("MUSIC.", 0) == 0) return {0, true};
+        (instruction.name.str().rfind("MUSIC.", 0) == 0 && instruction.name != "MUSIC.LEVEL")) return {0, true};
+    if (instruction.name == "MUSIC.LEVEL") return {1, true};
     if (instruction.name == "RANDOMIZE") return {1, false};
     if (instruction.name == "FREE") return {0, true};
     if (instruction.name == "GETCHANNEL") return {1, true};
@@ -3589,12 +3591,16 @@ private:
             if (!(check(Kind::Identifier) || check(Kind::BuiltinCommand) ||
                   check(Kind::BuiltinFunction)) ||
                 (action != "STATE" && action != "POS" && action != "LEN" &&
-                 action != "VOLUME" && action != "TITLE$"))
-                error(part, "expected MUSIC STATE, POS, LEN, VOLUME, or TITLE$ in an expression");
+                 action != "VOLUME" && action != "TITLE$" && action != "VOICES" &&
+                 action != "LEVEL"))
+                error(part, "expected MUSIC STATE, POS, LEN, VOLUME, TITLE$, VOICES, or LEVEL in an expression");
             advance();
-            if (!match(Kind::LeftParen) || !match(Kind::RightParen))
-                error(peek(), "MUSIC readback functions take empty parentheses");
+            const std::size_t argumentCount = callArguments();
+            if (argumentCount != (action == "LEVEL" ? 1u : 0u))
+                error(part, action == "LEVEL" ? "MUSIC LEVEL takes one voice number"
+                                              : "MUSIC readback functions take empty parentheses");
             Instruction call{Op::Call, 0.0, "MUSIC." + action, t.line, t.column()};
+            call.setArgCount(argumentCount);
             call.expectsValue = true;
             call.mutableExtra().ownerDefinition = currentDefinitionName_;
             code_.push_back(std::move(call));

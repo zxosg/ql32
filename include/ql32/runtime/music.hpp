@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ql32/music/voice_activity.hpp"
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -45,6 +47,8 @@ public:
     virtual std::uint64_t positionMs() const noexcept { return 0; }
     virtual std::uint64_t lengthMs() const noexcept { return 0; }
     virtual std::string title() const { return {}; }
+    // Peak level per voice of the last rendered block; count is 0 when no song plays.
+    virtual music::VoiceActivity voiceActivity() const noexcept { return {}; }
     virtual void stopSession(MusicSessionId session) noexcept = 0;
     // Session that owns the audio stream while sound is playing or paused; 0 when idle.
     virtual MusicSessionId owner() const noexcept { return 0; }

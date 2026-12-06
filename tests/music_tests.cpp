@@ -6,6 +6,7 @@
 #include "ql32/music/song_loader.hpp"
 #include "ql32/music/pt3.hpp"
 #include "ql32/music/sqt.hpp"
+#include "ql32/music/stc.hpp"
 #include "ql32/music/tone.hpp"
 #include "ql32/music/wav.hpp"
 #include "ql32/music/vtx.hpp"
@@ -122,6 +123,12 @@ public:
     std::uint64_t positionMs() const noexcept override { return 1500; }
     std::uint64_t lengthMs() const noexcept override { return 90000; }
     std::string title() const override { return "Fake Song"; }
+    ql32::music::VoiceActivity voiceActivity() const noexcept override {
+        using State = ql32::runtime::MusicPlaybackState;
+        if (toneRequested || current == State::Stopped) return {};
+        return {3, current == State::Paused ? ql32::music::VoiceActivity::Levels{}
+                                           : ql32::music::VoiceActivity::Levels{15, 8, 3}};
+    }
     void stopSession(ql32::runtime::MusicSessionId session) noexcept override {
         if (owner == session) { owner = 0; current = ql32::runtime::MusicPlaybackState::Stopped; }
     }
@@ -1416,6 +1423,204 @@ void testModPlayback() {
     require(load().title() == "MOD", "MOD title not sanitized");
 }
 
+std::vector<std::uint8_t> syntheticMod() {
+    constexpr auto header = ql32::music::ModSource::HeaderBytes;
+    std::vector<std::uint8_t> bytes(header + 1024 + 8, 0);
+    std::copy_n("M.K.", 4, bytes.begin() + 1080);
+    bytes[950] = 1;
+    bytes[43] = 4;  // Instrument 1 contains eight constant PCM bytes.
+    bytes[45] = 64;
+    bytes[49] = 4;  // Loop over all eight samples.
+    std::fill_n(bytes.begin() + header + 1024, 8, 64);
+    return bytes;
+}
+
+void modEvent(std::vector<std::uint8_t>& bytes, unsigned row, unsigned voice,
+              unsigned period, unsigned instrument, unsigned effect, unsigned parameter) {
+    auto at = bytes.begin() + ql32::music::ModSource::HeaderBytes + row * 16 + voice * 4;
+    at[0] = (instrument & 0xf0) | (period >> 8);
+    at[1] = static_cast<std::uint8_t>(period);
+    at[2] = ((instrument & 15) << 4) | effect;
+    at[3] = parameter;
+}
+
+ql32::music::ModSource openMod(const std::vector<std::uint8_t>& bytes) {
+    ql32::music::ModSource::File file(new std::uint8_t[bytes.size()],
+                                     [](std::uint8_t* data) { delete[] data; });
+    std::copy(bytes.begin(), bytes.end(), file.get());
+    return ql32::music::ModSource(std::move(file), bytes.size(), 8000);
+}
+
+void testModEffects() {
+    constexpr unsigned tick = 160;
+    constexpr unsigned row = 6 * tick;
+    auto bytes = syntheticMod();
+    modEvent(bytes, 0, 0, 428, 1, 0xe, 0xd2); // Trigger after two ticks.
+    modEvent(bytes, 1, 0, 0, 0, 0xe, 0xc1);   // Cut after one tick.
+    modEvent(bytes, 1, 1, 0, 0, 0xb, 1);     // End after row one.
+    auto source = openMod(bytes);
+    std::vector<std::int16_t> pcm(2 * row + 8);
+    source.render(pcm.data(), pcm.size());
+    require(std::all_of(pcm.begin(), pcm.begin() + 2 * tick,
+                        [](auto sample) { return sample == 0; }), "MOD ED2 triggered early");
+    require(std::all_of(pcm.begin() + 2 * tick, pcm.begin() + row + tick,
+                        [](auto sample) { return sample == 4096; }), "MOD delayed note was cut early");
+    require(std::all_of(pcm.begin() + row + tick, pcm.end(),
+                        [](auto sample) { return sample == 0; }), "MOD EC1 failed to silence the note");
+    require(!source.playing(), "MOD order jump did not end playback");
+
+    bytes = syntheticMod();
+    modEvent(bytes, 0, 0, 428, 1, 0xe, 0x60);
+    modEvent(bytes, 0, 1, 0, 0, 0xe, 0xe1);
+    modEvent(bytes, 1, 0, 0, 0, 0xe, 0x61);
+    modEvent(bytes, 2, 0, 0, 0, 0xb, 1);
+    auto loop = openMod(bytes);
+    pcm.resize(7 * row - 1);
+    loop.render(pcm.data(), pcm.size());
+    require(loop.playing(), "MOD pattern loop or delay ended early");
+    loop.render(pcm.data(), 1);
+    require(!loop.playing(), "MOD pattern loop or delay repeated too many rows");
+
+    bytes = syntheticMod();
+    modEvent(bytes, 0, 0, 428, 1, 0xa, 3);
+    auto slide = openMod(bytes);
+    slide.render(pcm.data(), 3 * tick);
+    require(slide.voiceActivity().count == 4 &&
+            slide.voiceActivity().levels == ql32::music::VoiceActivity::Levels{15, 0, 0, 0},
+            "MOD did not preserve the peak activity of the rendered block");
+    slide.render(pcm.data() + 3 * tick, tick);
+    require(slide.voiceActivity().levels[0] == 13,
+            "MOD activity did not reset for the next block");
+    require(pcm[0] == 4096 && pcm[tick] == 3904 && pcm[2 * tick] == 3712,
+            "MOD volume slide did not run on the expected ticks");
+
+    bytes = syntheticMod();
+    bytes[49] = 0;  // A one-shot sample ends well before the retrigger tick.
+    modEvent(bytes, 0, 0, 428, 1, 0xe, 0x92);
+    auto retrigger = openMod(bytes);
+    retrigger.render(pcm.data(), 3 * tick);
+    require(pcm[0] == 4096 && pcm[tick] == 0 && pcm[2 * tick] == 4096,
+            "MOD E92 did not retrigger an ended sample");
+
+    bytes.resize(ql32::music::ModSource::HeaderBytes);
+    bool rejected = false;
+    try { (void)openMod(bytes); }
+    catch (const std::runtime_error&) { rejected = true; }
+    require(rejected, "truncated MOD pattern was accepted");
+}
+
+std::vector<std::uint8_t> syntheticStc() {
+    constexpr unsigned positions = 126;
+    constexpr unsigned ornaments = positions + 3;
+    constexpr unsigned patterns = ornaments + 33;
+    constexpr unsigned channelA = patterns + 8;
+    constexpr unsigned channelB = channelA + 4;
+    constexpr unsigned channelC = channelB + 2;
+    std::vector<std::uint8_t> bytes(channelC + 2, 0);
+    bytes[0] = 1;
+    put16(bytes, 1, positions);
+    put16(bytes, 3, ornaments);
+    put16(bytes, 5, patterns);
+    bytes[positions + 1] = 1;
+    for (unsigned step = 0; step < 32; ++step) {
+        bytes[28 + step * 3] = 15; // Sample 0 at full volume with noise disabled.
+        bytes[29 + step * 3] = 0x80;
+    }
+    bytes[patterns] = 1;
+    put16(bytes, patterns + 1, channelA);
+    put16(bytes, patterns + 3, channelB);
+    put16(bytes, patterns + 5, channelC);
+    bytes[patterns + 7] = 0xff;
+    bytes[channelA] = 0x60;
+    bytes[channelA + 1] = 48;
+    bytes[channelA + 2] = 0x80;
+    bytes[channelA + 3] = 0xff;
+    bytes[channelB] = bytes[channelB + 1] = bytes[channelC] = bytes[channelC + 1] = 0x81;
+    return bytes;
+}
+
+void testStcPlayback() {
+    auto bytes = syntheticStc();
+    ql32::music::StcSource source(bytes, 8000);
+    constexpr unsigned tick = 160;
+    std::array<std::int16_t, 3 * tick> pcm{};
+    source.render(pcm.data(), tick);
+    require(source.voiceActivity().count == 3 &&
+            source.voiceActivity().levels == ql32::music::VoiceActivity::Levels{15, 0, 0, 0},
+            "STC did not report separate AY voice peaks");
+    source.render(pcm.data() + tick, pcm.size() - tick);
+    require(source.voiceActivity().levels == ql32::music::VoiceActivity::Levels{},
+            "STC activity lingered after the rest");
+    require(std::any_of(pcm.begin(), pcm.begin() + tick, [](auto sample) { return sample != 0; }),
+            "STC did not render the first row");
+    // The AY output filter removes DC, so a rest decays rather than being exactly zero.
+    const auto peak = [](auto first, auto last) {
+        int value = 0;
+        for (; first != last; ++first) value = std::max(value, std::abs(int(*first)));
+        return value;
+    };
+    require(peak(pcm.begin() + tick, pcm.end()) * 4 < peak(pcm.begin(), pcm.begin() + tick),
+            "STC rest or end of song produced audio");
+    require(!source.playing(), "STC pattern terminator did not end playback");
+
+    bytes.pop_back();
+    bytes.pop_back();
+    bool rejected = false;
+    try { (void)ql32::music::StcSource(std::move(bytes)); }
+    catch (const std::runtime_error&) { rejected = true; }
+    require(rejected, "STC accepted an out-of-file channel offset");
+}
+
+void testStcDetection() {
+    auto bytes = syntheticStc();
+    require(ql32::music::StcSource::looksLikeStc(bytes.data(), bytes.size()), "STC header not recognised");
+    auto song = ql32::music::openSong(bytes);
+    require(dynamic_cast<ql32::music::StcSource*>(song.get()), "song loader did not choose STC");
+    std::vector<std::uint8_t> junk(512, 0x55);
+    require(!ql32::music::StcSource::looksLikeStc(junk.data(), junk.size()), "garbage accepted as STC");
+}
+
+void testMusicVoiceReadback() {
+    auto music = std::make_shared<FakeMusic>();
+    ql32::Interpreter interpreter({}, {}, {}, {}, {}, {}, {}, 42, {}, {}, {}, {}, music);
+    std::ostringstream output;
+    interpreter.execute(
+        "PRINT MUSIC VOICES()\n"
+        "MUSIC PLAY \"song.stc\"\n"
+        "PRINT MUSIC VOICES()\n"
+        "PRINT music level(1)\n"
+        "PRINT MUSIC LEVEL(1 + 1)\n"
+        "PRINT MUSIC LEVEL(3)\n"
+        "PRINT MUSIC LEVEL(4)\n"
+        "PRINT MUSIC LEVEL(0)\n"
+        "MUSIC PAUSE\n"
+        "PRINT MUSIC VOICES()\n"
+        "PRINT MUSIC LEVEL(1)\n"
+        "MUSIC RESUME\n"
+        "PRINT MUSIC LEVEL(1)\n"
+        "MUSIC STOP\n"
+        "PRINT MUSIC VOICES()\n"
+        "PRINT MUSIC LEVEL(1)\n", output);
+    require(output.str() == "0\n3\n15\n8\n3\n0\n0\n3\n0\n15\n0\n0\n",
+            "BASIC music voice count or level was incorrect");
+
+    for (const auto* invalid : {"PRINT MUSIC VOICES(1)\n",
+                                "PRINT MUSIC LEVEL()\n",
+                                "PRINT MUSIC LEVEL(1.5)\n",
+                                "PRINT MUSIC LEVEL(\"1\")\n"}) {
+        bool rejected = false;
+        try { interpreter.execute(invalid, output); }
+        catch (const std::runtime_error&) { rejected = true; }
+        require(rejected, "BASIC accepted an invalid music voice query");
+    }
+
+    ql32::Interpreter bare;
+    bool unavailable = false;
+    try { bare.execute("PRINT MUSIC VOICES()\n", output); }
+    catch (const ql32::runtime::ServiceError&) { unavailable = true; }
+    require(unavailable, "MUSIC VOICES() without a music service did not raise an error");
+}
+
 void testModPatternJumpPrecedence() {
     using ql32::music::ModSource;
     constexpr std::size_t firstPattern = ModSource::HeaderBytes;
@@ -1518,6 +1723,10 @@ int main() {
         testModPlayback();
         testModPatternJumpPrecedence();
         testModTempoChange();
+        testMusicVoiceReadback();
+        testModEffects();
+        testStcPlayback();
+        testStcDetection();
         testVtxLongAndRaggedStreams();
         testVtxStreamedCache();
         testYmStreamedCache();

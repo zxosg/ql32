@@ -74,6 +74,7 @@ public:
     SqtPlayer& operator=(const SqtPlayer&) = delete;
     void render(std::int16_t* samples, std::size_t count) noexcept;
     bool playing() const noexcept { return true; }
+    VoiceActivity voiceActivity() const noexcept { return ay_.voiceActivity(); }
 
 private:
     SqtModule module_;
@@ -94,6 +95,7 @@ public:
         rendered_ += count;
     }
     bool playing() const noexcept override { return player_.playing(); }
+    VoiceActivity voiceActivity() const noexcept override { return player_.voiceActivity(); }
     // Elapsed playing time; the length of an SQT is not known in advance.
     std::uint32_t positionMs() const noexcept override {
         return static_cast<std::uint32_t>(rendered_ * 1000ULL / sampleRate_);

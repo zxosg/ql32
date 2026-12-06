@@ -30,6 +30,7 @@ void VtxPlayer::loadFrame(std::size_t frame) noexcept {
 }
 
 void VtxPlayer::render(std::int16_t* samples, std::size_t count) noexcept {
+    ay_.clearVoiceActivity();
     if (!samples) return;
     for (std::size_t i = 0; i < count; ++i) {
         if (!playing_ || paused_) {

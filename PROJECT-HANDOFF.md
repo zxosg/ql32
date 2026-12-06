@@ -48,10 +48,18 @@ the bytecode compaction; the "local only" and 83/84-test statements in this
 section and under Next work are historical (current host suite: see the audit
 report).
 
-A user music patch (modified `music.hpp`, `music.cpp`, `interpreter.cpp`,
-`bytecode.hpp`, `music_tests.cpp`) may exist **uncommitted in the main
-checkout** (`/home/osg/GitHub/QL32`). It overlaps files the sound work
-rewrote; reconcile by hand and do not discard it.
+The user music patch in the main checkout (`/home/osg/GitHub/QL32`, uncommitted, on
+stale base `add03ee`) was ported onto current main on branch `jan-pal-stc-mod-port`:
+compiled Sound Tracker (STC) playback, MOD effects (portamento, vibrato, pattern
+loop/delay, note delay/cut, retrigger, volume slides), and `MUSIC VOICES()` /
+`MUSIC LEVEL(n)` via `AudioSource::voiceActivity()`. PR #147's PSRAM loading,
+serialised loads, `positionMs()`/`title()` were kept; the patch's own AudioSource
+and async MusicLoad/`MUSIC TEST` code was already on main and was not re-added.
+Built and host-tested only; **not verified on hardware**. Open question: the
+`MusicPlay` yield (`--pc; Yielded`) re-runs the instruction each slice, which
+interacts with the #172 forced debug-step slot (a stepped task that yields during a
+MOD load consumes the forced slot); not exercised together. The main checkout was
+left untouched; its `docs/reference` edit was not carried over.
 
 Native Linux: `cmake --preset linux`, `cmake --build build/linux`,
 `ctest --test-dir build/linux` (there is no `linux` test preset) passes
@@ -455,7 +463,7 @@ See [QL32-SRS-001](docs/specification/QL32-SRS-001.md),
 ## Sound (2026-11)
 
 `music::Mixer` (include/ql32/music/mixer.hpp) sums a Music and an Effect slot;
-`MUSIC WAV`, `MUSIC PLAY` (VTX, YM, PT3, SQT, detected from content), `MUSIC TEST`,
+`MUSIC WAV`, `MUSIC PLAY` (VTX, YM, PT3, STC, SQT, detected from content), `MUSIC TEST`,
 `BEEP` and `VOLUME` run on the Olimex I2S DAC (GPIO25); all are QL/32-specific.
 Status per format is in the state table above and in
 [the listening report](docs/test-results/olimex-music-formats-listening-2026-11-21.md).
@@ -561,7 +569,8 @@ under VGA load were not logged (by ear only: attractor plus VTX clean).
   the keyword/built-in tables in `src/language/interpreter.cpp`. Detailed
   semantics: LANG sections 2-9, [API](docs/specification/QL32-API-001.md),
   [UI](docs/specification/QL32-UI-001.md).
-- **Audio:** `MUSIC PLAY|WAV|TEST|STOP|PAUSE|RESUME|STATUS`, `BEEP`, `VOLUME`;
+- **Audio:** `MUSIC PLAY|WAV|TEST|STOP|PAUSE|RESUME|STATUS`, `BEEP`, `VOLUME`,
+  `MUSIC VOICES()`/`MUSIC LEVEL(n)` readbacks;
   Olimex only. There is no `SEEK` keyword: random access is `#ch AT offset`
   with `FPOS`/`FLEN`. No `SOUND` or `PLAY` statement exists.
 - **Limits:** `DIM` total 1,000,000 elements per array on every target plus an

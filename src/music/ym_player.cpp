@@ -199,6 +199,7 @@ void YmPlayer::tickEffects() noexcept {
 }
 
 void YmPlayer::render(std::int16_t* samples, std::size_t count) noexcept {
+    ay_.clearVoiceActivity();
     if (!samples) return;
     const auto rate = song_.metadata().frameRateHz;
     for (std::size_t i = 0; i < count; ++i) {

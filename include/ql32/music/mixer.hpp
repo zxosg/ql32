@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ql32/music/tone.hpp"
+#include "ql32/music/voice_activity.hpp"
 
 #include <array>
 #include <cstddef>
@@ -31,6 +32,8 @@ public:
     virtual std::uint32_t positionMs() const noexcept { return 0; }
     virtual std::uint32_t lengthMs() const noexcept { return 0; }
     virtual std::string title() const { return {}; }
+    // Peak per-voice levels of the last rendered block (QL/32-specific readback).
+    virtual VoiceActivity voiceActivity() const noexcept { return {}; }
 };
 
 class ToneSource final : public AudioSource {

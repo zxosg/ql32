@@ -338,6 +338,7 @@ SqtPlayer::SqtPlayer(SqtModule module, std::uint32_t sampleRate)
 }
 
 void SqtPlayer::render(std::int16_t* samples, std::size_t count) noexcept {
+    ay_.clearVoiceActivity();
     if (!samples) return;
     for (std::size_t i = 0; i < count; ++i) {
         if (!primed_ || accumulator_ >= sampleRate_) {
