@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: debugger `STEP`/`NEXT` only marked the target runnable, so an immediately following `WHERE` or `DEBUG CONTINUE` could run before the target re-paused and fail with `debug task is not paused` (seen as the Tenstar memory-test debugger-case failure after the debug bar PR changed timing). The scheduler now runs the stepped task on the next tick. Regression test in `tests/debugger_tests.cpp`; analysis in `docs/test-results/tenstar-main-retest-2-2026-11-30.md` is unchanged (hardware not retested).
 - Docs/tests: clarified that `FONT`/`GFONT` need `handle,style` and `GETFONT` needs `selector,handle` (so `FONT 5` and `GETFONT(KFontTiny)` are argument-count errors, not a `KFontTiny` bug); added a regression test.
 - Fixed: `DEBUGBAR ON` raised `expected expression` when used as a program statement (`ON` tokenizes as a keyword); it is now accepted like `DEBUGBAR OFF`. The REPL form was unaffected.
 - Added the built-in 4×8 Atari-small font as `KFontTiny` (handle 5). Handles returned by `LOADFONT` now start at 6.

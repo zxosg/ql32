@@ -235,6 +235,31 @@ void testSupervisorDebuggerCommands() {
             "DEBUG CONTINUE did not resume the attached debugger target");
 }
 
+void testSupervisorStepThenContinueWithoutWaiting() {
+    ql32::vm::SessionScheduler scheduler({}, 512);
+    std::ostringstream supervisorOutput, targetOutput;
+    const auto supervisor = scheduler.launchInteractive(supervisorOutput);
+    const auto target = scheduler.launch(
+        "n = 0\nREPEAT keepAlive\n  n = n + 1\nEND REPEAT keepAlive\n", targetOutput);
+    for (int i = 0; i < 20; ++i) require(scheduler.tick(), "target did not start");
+    // Tick only until each command has produced output, as a serial console sends them.
+    const auto runCommand = [&](const std::string& line) {
+        const auto before = supervisorOutput.str().size();
+        require(scheduler.submit(supervisor, line + "\n"), "supervisor rejected command");
+        for (int i = 0; i < 4 && supervisorOutput.str().size() == before; ++i)
+            require(scheduler.tick(), "supervisor command did not execute");
+    };
+    for (const std::string line : {"DEBUG " + std::to_string(target), std::string("WATCH n"),
+                                   std::string("STEP"), std::string("WHERE")}) {
+        runCommand(line);
+    }
+    require(scheduler.task(target)->status == ql32::vm::TaskStatus::DebugPaused,
+            "STEP did not re-pause the target before the next supervisor command");
+    runCommand("DEBUG CONTINUE");
+    require(supervisorOutput.str().find("DEBUG CONTINUE task") != std::string::npos,
+            "DEBUG CONTINUE right after STEP reported the task as not paused");
+}
+
 void testDebuggerSupervisorDiagnosticsResetCommand() {
     ql32::vm::SessionScheduler scheduler({}, 512);
     std::ostringstream supervisorOutput, targetOutput;
@@ -333,6 +358,7 @@ int main() {
         testSchedulerRunsOtherTasksWhileDebugPaused();
         testStepIntoNextAndArrayReads();
         testSupervisorDebuggerCommands();
+        testSupervisorStepThenContinueWithoutWaiting();
         testDebuggerSupervisorDiagnosticsResetCommand();
         testPendingUiRequestSurvivesDebugPause();
         testRepeatedBreakpointsAndUnreachedIfConditions();
